@@ -1,0 +1,37 @@
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
+import type { Resume } from '../model'
+import { Home } from './Home'
+import { loadResume, saveResume } from './store'
+
+// The PDF engine is large, so it loads only once a resume is open.
+const Editor = lazy(() => import('./Editor').then((m) => ({ default: m.Editor })))
+
+export const APP_NAME = 'Resume Builder'
+
+export interface Opened { resume: Resume; notes: string[]; imported: boolean }
+
+export function App() {
+  const [open, setOpen] = useState<Opened | null>(null)
+  const sync = useCallback(() => {
+    const id = /^#\/r\/(\w+)/.exec(location.hash)?.[1]
+    setOpen((cur) => {
+      if (!id) return null
+      if (cur?.resume.id === id) return cur
+      const r = loadResume(id)
+      return r ? { resume: r, notes: [], imported: false } : null
+    })
+  }, [])
+  useEffect(() => {
+    sync()
+    addEventListener('hashchange', sync)
+    return () => removeEventListener('hashchange', sync)
+  }, [sync])
+
+  const start = (resume: Resume, notes: string[] = [], imported = false) => {
+    saveResume(resume)
+    setOpen({ resume, notes, imported })
+    location.hash = '#/r/' + resume.id
+    scrollTo(0, 0)
+  }
+  return open ? <Suspense fallback={<p className="loading" role="status">Opening your resume…</p>}><Editor key={open.resume.id} opened={open} /></Suspense> : <Home onOpen={start} />
+}
