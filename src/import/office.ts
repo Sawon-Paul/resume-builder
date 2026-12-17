@@ -1,4 +1,5 @@
 import JSZip from 'jszip'
+import { isTableHead, tableLines } from './table'
 import { finish, line, ReadError, type Line, type Source } from './lines'
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
@@ -93,7 +94,13 @@ export async function readDocx(data: ArrayBuffer): Promise<Source> {
     for (const c of root.children) {
       if (c.localName === 'p') paragraph(c)
       else if (c.localName === 'tbl') {
-        for (const row of kids(c, 'tr')) {
+        const trs = kids(c, 'tr')
+        const text = (cell: Element) => [...cell.getElementsByTagNameNS(W, 't')].map((x) => x.textContent).join('')
+        const grid = trs.map((row) => kids(row, 'tc').map(text))
+        // With a blank or merged row first, the header can be the second one.
+        const top = grid.slice(0, 2).findIndex(isTableHead)
+        if (top >= 0 && grid.length > top + 1) { lines.push(...tableLines(grid[top], grid.slice(top + 1), baseSize)); continue }
+        for (const row of trs) {
           // A short row is "title | date"; anything longer is a layout table read cell by cell.
           const cells = kids(row, 'tc')
           const from = lines.length

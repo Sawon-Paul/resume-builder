@@ -6,7 +6,7 @@ p.on('pageerror', (e) => bad.push(String(e)))
 p.on('response', (r) => { if (r.status() >= 400) bad.push(r.url()) })
 p.on('request', (r) => { if (/^https?:/.test(r.url()) && !r.url().startsWith(U)) out.push(r.url()) })
 const ready = () => p.waitForSelector('.preview[data-state=ok] canvas', { timeout: 60000 }).then(() => true, () => false)
-for (const f of ['word_styles.docx', 'dates_right.pdf']) { await p.goto(U); await p.locator('.drop input').setInputFiles('tests/out/in/' + f); check('live', 'opens ' + f, await ready()) }
+for (const f of ['word_styles.docx', 'dates_right.pdf', '../../hard/bd_wrapped.pdf']) { await p.goto(U); await p.locator('.drop input').setInputFiles('tests/out/in/' + f); check('live', 'opens ' + f, await ready()) }
 await p.goto(U)
 await p.getByRole('button', { name: 'Paste text' }).click()
 await p.locator('#paste').fill('Ann Lee\nann@example.com\n\nEXPERIENCE\nClerk, Acme\nJan 2020 - Present\n- Sorted the shelfs and answered letters from customers every morning')

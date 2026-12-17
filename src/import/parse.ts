@@ -3,12 +3,12 @@ import { findDates, tidyDate } from '../lib/dates'
 import type { Line, Source } from './lines'
 
 const HEADINGS: [SectionType, string][] = [
-  ['summary', 'summary|profile|professional summary|career summary|executive summary|personal statement|personal profile|professional profile|career profile|about|about me|objective|career objective|professional objective|overview|introduction|summary of qualifications|profile summary|career overview'],
-  ['experience', 'experience|work experience|professional experience|employment|employment history|work history|career history|relevant experience|industry experience|professional background|positions held|professional history|internship|internships|internship experience|job experience|working experience|career experience|professional experiences|work experiences|research experience|teaching experience'],
-  ['education', 'education|education and training|academic background|academic qualifications|educational background|academic history|qualifications|educational qualification|educational qualifications|academics|academic qualification|training and education|academic details'],
-  ['skills', 'skills|technical skills|key skills|core skills|core competencies|competencies|skills and tools|skills and abilities|professional skills|skill set|skillset|technologies|areas of expertise|expertise|tools|tools and technologies|technical proficiencies|computer skills|it skills|soft skills|skills and expertise|skills summary|technical expertise|strengths|key competencies|technical skill|skill|software|additional skills|other skills|skills and technologies|hard skills|relevant skills'],
+  ['summary', 'summary|profile|professional summary|career summary|executive summary|personal statement|personal profile|professional profile|career profile|about|about me|objective|career objective|professional objective|overview|introduction|summary of qualifications|profile summary|career overview|career objectives|career goal|career goals|objectives|career aim'],
+  ['experience', 'experience|work experience|professional experience|employment|employment history|work history|career history|relevant experience|industry experience|professional background|positions held|professional history|internship|internships|internship experience|job experience|working experience|career experience|professional experiences|work experiences|research experience|teaching experience|employment record|service history|job history'],
+  ['education', 'education|education and training|academic background|academic qualifications|educational background|academic history|qualifications|educational qualification|educational qualifications|academics|academic qualification|training and education|academic details|academic record|academic records|academic information|academic credentials|academic profile|education qualification|education qualifications|educational details'],
+  ['skills', 'skills|technical skills|key skills|core skills|core competencies|competencies|skills and tools|skills and abilities|professional skills|skill set|skillset|technologies|areas of expertise|expertise|tools|tools and technologies|technical proficiencies|computer skills|it skills|soft skills|skills and expertise|skills summary|technical expertise|strengths|key competencies|technical skill|skill|software|additional skills|other skills|skills and technologies|hard skills|relevant skills|top skills|digital skills|computer literacy|computer proficiency|computer knowledge|it proficiency|personal skills|skill highlights'],
   ['projects', 'projects|personal projects|selected projects|key projects|side projects|academic projects|project experience|portfolio|notable projects|project|project work'],
-  ['certifications', 'certifications|certificates|licenses|licences|licenses and certifications|certifications and licenses|licences and certifications|certification|professional certifications|courses|training|courses and certifications|certifications and training|professional development|trainings|training and certifications|certificate|online courses'],
+  ['certifications', 'certifications|certificates|licenses|licences|licenses and certifications|certifications and licenses|licences and certifications|certification|professional certifications|courses|training|courses and certifications|certifications and training|professional development|trainings|training and certifications|certificate|online courses|training summary|professional training|professional qualification|professional qualifications|training courses'],
   ['awards', 'awards|honors|honours|honors and awards|awards and honors|honours and awards|awards and honours|awards and achievements|achievements|accomplishments|key achievements|scholarships|awards and recognition|recognition|achievements and awards'],
   ['languages', 'languages|language|language skills|language proficiency|languages known'],
   ['volunteering', 'volunteering|volunteer experience|volunteer work|voluntary work|community involvement|community service|volunteer|volunteer activities|leadership|leadership experience|extracurricular activities|extracurricular|extra curricular activities|activities|leadership and activities|volunteering experience|activities and leadership'],
@@ -17,7 +17,7 @@ const HEADINGS: [SectionType, string][] = [
   ['references', 'references|referees|reference'],
 ]
 const LOOKUP = new Map(HEADINGS.flatMap(([t, names]) => names.split('|').map((n) => [n, t] as const)))
-const CONTACT = /^(?:contact|contact (?:me|info|information|details)|personal (?:info|information|details|data)|details|links|get in touch|address|social|find me online)$/
+const CONTACT = /^(?:contact|contact (?:me|info|information|details)|personal (?:info|information|details|data|particulars|profile details)|details|links|get in touch|address|social|find me online)$/
 
 const norm = (s: string) => s.toLowerCase().replace(/[&+/]/g, ' and ').replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim()
 
@@ -28,14 +28,19 @@ export function headingType(text: string): SectionType | 'contact' | null {
 }
 
 const EMAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.[a-z]{2,}/iu
-const URLS = /(?:https?:\/\/|www\.)[^\s|,;]+|(?<![@\w.-])(?:[a-z0-9-]+\.)+(?:com|org|net|io|dev|me|co|ai|app|info|edu|in|uk|de|jp|bd|xyz|tech|design|site|page|gg|ca|us|fr|nl|eu)(?:\/[^\s|,;]*)?(?![\w@])/gi
+const URLS = /(?:https?:\/\/|www\.)[^\s|,;]+|(?<![@\w.-])(?!(?:[bm]|asp|vb|ado)\.(?:com|tech|design|net|in)\b)(?:[a-z0-9-]+\.)+(?:com|org|net|io|dev|me|co|ai|app|info|edu|in|uk|de|jp|bd|xyz|tech|design|site|page|gg|ca|us|fr|nl|eu)(?:\/[^\s|,;]*)?(?![\w@])/gi
 const PHONE = /(?<![\w/])(?:\+|00)?\(?\d[\d\s().-]{6,18}\d(?![\w/])/
 const LABEL = /\b(?:e-?mail(?: address)?|phone(?: number)?|telephone|tel|mobile(?: number)?|cell|contact(?: number)?|address|location|linkedin|github|website|web|portfolio|links?|city|based in|ph|mob)\s*[:：]\s*/gi
 const PLACE = /^(?:remote|hybrid|[\p{Lu}][\p{L}.'’ -]{1,28},\s*(?:[A-Z]{2,3}|[\p{Lu}][\p{L}.'’ -]{2,28})(?:,\s*[\p{Lu}][\p{L}. ]{1,24})?(?:\s+\d{4,6})?|[\p{Lu}][\p{L}.'’ -]{1,28}\s*\((?:[Rr]emote|[Hh]ybrid|[Oo]n-?site)\))$/u
+/** A postal address: "House 12, Road 5, Mirpur, Dhaka-1216" */
+const STREET = /^(?:(?:house|flat|apt|apartment|holding|road|village|vill|plot|block|c\/o)\b[\s:#.-]*[\p{L}\d]|\d+[\p{L}]?(?:\/\p{L}?\d*)?,?\s+\p{Lu})[^@]{4,80},[^@]{2,40}$/iu
+/** "(4 years 2 months)" after a date, as LinkedIn writes it */
+const SPAN = /\(?\b\d+\s*(?:years?|yrs?)(?:\s*,?\s*\d+\s*(?:months?|mos?))?\b\)?|\(?\b\d+\s*(?:months?|mos?)\b\)?/gi
+const COUNTRY = /,\s*(?:bangladesh|india|pakistan|nepal|sri lanka|usa|uk|united states|united kingdom|canada|australia|ireland|germany|france|spain|italy|japan|china|singapore|malaysia|uae|united arab emirates|qatar|saudi arabia|kuwait|oman|south africa|nigeria|kenya|new zealand|netherlands|portugal|poland|brazil|mexico|philippines|indonesia|thailand|vietnam)$/i
 const PLACE_WORD = /^(?:remote|hybrid|on-?site)$/i
-const JOB = /\b(?:engineer|developer|manager|director|analyst|designer|consultant|assistant|associate|intern|internship|lead|head|officer|coordinator|specialist|administrator|architect|scientist|teacher|lecturer|professor|tutor|nurse|doctor|accountant|auditor|supervisor|representative|executive|president|founder|co-?founder|owner|technician|clerk|receptionist|cashier|driver|operator|writer|editor|journalist|researcher|fellow|trainee|apprentice|advisor|adviser|agent|chef|cook|waiter|waitress|barista|server|host|secretary|programmer|tester|strategist|planner|buyer|recruiter|trainer|instructor|coach|producer|artist|photographer|mechanic|electrician|carpenter|welder|guard|worker|volunteer|member|ceo|cto|cfo|coo|vp|sde|swe|qa|freelancer?|contractor|pharmacist|therapist|lawyer|attorney|paralegal|librarian|translator|merchandiser|captain|counsell?or|cleaner|janitor|stylist|superintendent|controller|treasurer|underwriter|banker|broker|economist|statistician|ambassador|mentor|principal|caregiver|carer|salesperson)\b/i
+const JOB = /\b(?:engineer|developer|manager|director|analyst|designer|consultant|assistant|associate|intern|internship|lead|head|officer|coordinator|specialist|administrator|architect|scientist|teacher|lecturer|professor|tutor|nurse|doctor|accountant|auditor|supervisor|representative|executive|president|founder|co-?founder|owner|technician|clerk|receptionist|cashier|driver|operator|writer|editor|journalist|researcher|fellow|trainee|apprentice|advisor|adviser|agent|chef|cook|waiter|waitress|barista|server|host|secretary|programmer|tester|strategist|planner|buyer|recruiter|trainer|instructor|coach|producer|artist|photographer|mechanic|electrician|carpenter|welder|guard|worker|volunteer|member|ceo|cto|cfo|coo|vp|sde|swe|qa|freelancer?|contractor|pharmacist|therapist|lawyer|attorney|paralegal|librarian|translator|merchandiser|captain|counsell?or|cleaner|janitor|stylist|superintendent|controller|treasurer|underwriter|banker|broker|economist|statistician|ambassador|mentor|principal|caregiver|carer|salesperson|handyman|plumber|painter|tailor|farmer|accounts officer)\b/i
 const COMPANY = /\b(?:inc|ltd|llc|llp|plc|gmbh|corp|corporation|company|co|limited|pvt|group|bank|university|college|school|hospital|institute|agency|studios?|labs?|solutions|technologies|systems|services|consulting|foundation|council|ministry|restaurant|hotel|clinic|partners|holdings|software|logistics)\b\.?/i
-const DEGREE = /\b(?:bachelor'?s?|master'?s?|ph\.?\s?d|doctorate|doctor of|diploma|associate (?:of|degree|in)|b\.?\s?sc|m\.?\s?sc|b\.?\s?a|m\.?\s?a|b\.?\s?tech|m\.?\s?tech|b\.?\s?eng|m\.?\s?eng|b\.?\s?e|b\.?\s?s|m\.?\s?s|mba|bba|b\.?\s?com|m\.?\s?com|llb|llm|mbbs|md|a-?levels?|gcses?|ged|hsc|ssc|certificate|degree|btec|hnd|nvq|minor|major|higher secondary|matriculation)\b/i
+const DEGREE = /\b(?:bachelor'?s?|master'?s?|ph\.?\s?d|doctorate|doctor of|diploma|associate (?:of|degree|in)|b\.?\s?sc|m\.?\s?sc|b\.?\s?a|m\.?\s?a|b\.?\s?tech|m\.?\s?tech|b\.?\s?eng|m\.?\s?eng|b\.?\s?e|b\.?\s?s|m\.?\s?s|mba|bba|b\.?\s?com|m\.?\s?com|llb|llm|mbbs|md|a-?levels?|gcses?|ged|hsc|ssc|certificate|degree|btec|hnd|nvq|minor|major|higher secondary|matriculation|1[02]th|dakhil|alim)\b/i
 const SCHOOL = /\b(?:university|college|school|institute|academy|polytechnic|universit[àéä]t?|universidad|école|madrasa|bootcamp|campus)\b/i
 const DETAIL_LABEL = /^(?:gpa|cgpa|grade|result|coursework|relevant coursework|courses?|tech(?:nologies| stack)?|tools|stack|thesis|dissertation|honou?rs|key achievements|responsibilities)\b.*[:：]/i
 
@@ -55,7 +60,9 @@ function split(lines: Line[]): Block[] {
   const freq = new Map<number, number>()
   for (const l of named) freq.set(Math.round(l.size * 2), (freq.get(Math.round(l.size * 2)) ?? 0) + 1)
   const usual = [...freq].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0] ?? 0
-  const known = named.filter((l) => l.heading || l.size > usual / 2 - 0.4)
+  const above = (l: Line) => named.slice(0, named.indexOf(l)).findLast((k) => k.size > l.size + 0.4)
+  // Outside Skills a smaller heading is real: LinkedIn and many designs use smaller ones in the side column.
+  const known = named.filter((l) => l.heading || l.size > usual / 2 - 0.4 || (l.size >= body && (above(l) ? headingType(above(l)!.text) !== 'skills' : true)))
   // Plain text has no styling: then the wording alone has to do.
   const styled = known.length >= 2
   const top = Math.max(0, ...lines.slice(0, 60).map((l) => l.size))
@@ -103,7 +110,8 @@ function contacts(r: Resume, lines: Line[]): Line[] {
   const b = r.basics
   for (const l of lines) {
     const had = l.text
-    let t = had
+    // "Father's Name  :  Abdul" is one fact, however wide the gaps are.
+    let t = had.replace(/[ ]*\t\s*[:：]\s*|\s*[:：][ ]*\t\s*/g, ': ')
     const email = EMAIL.exec(t)
     if (email) { b.email ||= email[0]; t = t.replace(email[0], '\t') }
     for (const u of t.match(URLS) ?? []) {
@@ -116,8 +124,8 @@ function contacts(r: Resume, lines: Line[]): Line[] {
     t = t.replace(LABEL, '\t')
     for (const part of t.split(/\s*[\t|•·]\s*/)) {
       const p = tidy(part)
-      if (!p || /^(?:linkedin|github|portfolio|website|e-?mail|phone|mobile|tel|address|contact|curriculum vitae|resume|résumé|cv)$/i.test(p)) continue
-      if (!b.location && (PLACE.test(p) || (/\b(?:address|location|city|based in)\b/i.test(had) && p.length < 90)) && !JOB.test(p)) b.location = p
+      if (!p || /^(?:linkedin|github|portfolio|website|e-?mail|phone|mobile|tel|address|contact|curriculum vitae|resume|résumé|cv|\(?(?:linkedin|portfolio|personal|company|other|home|work|mobile)\)|(?:personal|contact) (?:information|details))$/i.test(p)) continue
+      if (!b.location && (PLACE.test(p) || STREET.test(p) || (/\b(?:address|location|city|based in)\b/i.test(had) && p.length < 90)) && !JOB.test(p)) b.location = p
       else rest.push({ ...l, text: p })
     }
   }
@@ -159,19 +167,35 @@ function fields(lines: Line[], type: SectionType): Entry {
     const d = findDates(t)
     if (d && !e.end) {
       e.start = tidyDate(d.start); e.end = tidyDate(d.end)
-      t = t.slice(0, d.index).replace(/[([]\s*$/, '') + '\t' + t.slice(d.index + d.length).replace(/^\s*[)\]]/, '')
+      t = t.slice(0, d.index).replace(/[([]\s*$/, '') + '\t' + t.slice(d.index + d.length).replace(/^\s*[)\]]/, '').replace(SPAN, '\t')
     }
     for (const p of t.split(/\s*[\t|•·]\s*|\s+[–—-]\s+|\s+@\s+/)) { const x = tidy(p); if (x) parts.push(x) }
   }
   const notPlace = (t: string) => JOB.test(t) || SCHOOL.test(t) || DEGREE.test(t) || /\b(?:inc|ltd|llc|gmbh)\b/i.test(t)
   // "Acme, Austin, TX" is a company and a place; "Dhaka, Dhaka Division, Bangladesh" is a place only when the rest is accounted for.
   const commas = (t: string) => t.split(',').length - 1
-  const pi = parts.findIndex((t, i) => (commas(t) < 2 || parts.length > 2) && (PLACE.test(t) || PLACE_WORD.test(t)) && !(i === 0 && parts.length === 1) && !notPlace(t))
-  if (pi >= 0) e.location = parts.splice(pi, 1)[0]
+  // In projects "React, PostGIS" is a list of tools.
+  const pi = type === 'projects' ? parts.findIndex((t) => PLACE_WORD.test(t)) : parts.findIndex((t, i) => (commas(t) < 2 || parts.length > 2) && (PLACE.test(t) || PLACE_WORD.test(t)) && !(i === 0 && parts.length === 1) && !notPlace(t))
+  if (pi >= 0) {
+    e.location = parts.splice(pi, 1)[0]
+    // "Hotel Manager / Grand Vitosha Hotel, Sofia": nothing else names the employer, so the first half must.
+    const m = /^([^,]+),\s*([^,]+)$/.exec(e.location)
+    if (m && (work || type === 'education') && parts.length === 1 && !COUNTRY.test(e.location) && !/,\s*[A-Z]{2,3}$/.test(e.location)) { parts.push(m[1]); e.location = m[2] }
+  }
   else for (let i = 0; i < parts.length; i++) {
     // the tail of "Acme Ltd, London, UK"
     const m = /^(.+?),\s+(\p{Lu}[\p{L}.' -]+,\s*(?:[A-Z]{2,3}|\p{Lu}[\p{L} ]{3,20}))$/u.exec(parts[i])
     if (m && !notPlace(m[2])) { parts[i] = m[1]; e.location = m[2]; break }
+  }
+  // "Sunrise Textiles Pvt. Ltd., Surat"
+  if (!e.location) for (let i = 0; i < parts.length; i++) {
+    const m = /^(.+\b(?:ltd|limited|inc|llc|llp|plc|corp|gmbh)\.?),\s*(\p{Lu}[\p{L} ,.'-]{2,50})$/iu.exec(parts[i])
+    if (m && !JOB.test(m[2])) { parts[i] = m[1]; e.location = m[2]; break }
+  }
+  // "B.Com from Gujarat University"
+  if (parts.length === 1 && type === 'education') {
+    const m = /^(.{2,80}?)\s+from\s+(.{3,90})$/i.exec(parts[0])
+    if (m && (DEGREE.test(m[1]) || SCHOOL.test(m[2]))) parts.splice(0, 1, m[1], m[2])
   }
   // "Engineer at Acme", "Engineer, Acme"
   if (parts.length === 1 && type !== 'publications' && type !== 'awards') {
@@ -182,7 +206,7 @@ function fields(lines: Line[], type: SectionType): Entry {
   if (a && b) {
     const swap = type === 'education'
       ? (SCHOOL.test(a) && !SCHOOL.test(b)) || (DEGREE.test(b) && !DEGREE.test(a))
-      : work && JOB.test(b) && (!JOB.test(a) || (COMPANY.test(a) && !COMPANY.test(b)))
+      : work && /^(?:self[- ]?employed|freelance)$/i.test(a) ? true : work && JOB.test(b) && (!JOB.test(a) || (COMPANY.test(a) && !COMPANY.test(b)))
     if (swap) [a, b] = [b, a]
   } else if (a && ((type === 'education' && SCHOOL.test(a) && !DEGREE.test(a)) || (type === 'experience' && !JOB.test(a) && COMPANY.test(a)))) { b = a; a = '' }
   e.title = a
@@ -246,7 +270,7 @@ function entries(lines: Line[], type: SectionType): Entry[] {
 export function splitTags(t: string): string[] {
   const out: string[] = []
   let cur = '', depth = 0
-  for (const c of t) {
+  for (const c of t.replace(/\s+\/\s+/g, '\t')) {
     if (c === '(') depth++
     if (c === ')') depth = Math.max(0, depth - 1)
     if (!depth && /[,;|•·\t\n、，]/.test(c)) { out.push(cur); cur = '' } else cur += c
@@ -325,6 +349,6 @@ export function parseResume(src: Source, name = 'Imported resume'): Resume {
 export function missingWords(src: Source, r: Resume): string[] {
   const words = (s: string) => s.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []
   const have = new Set(words(JSON.stringify([{ ...r.basics, photo: '' }, r.sections]).replace(/\\[nt]/g, ' ')))
-  const skip = /^(?:\d+|(?:jan|feb|mar|apr|may|june?|july?|aug|sep|oct|nov|dec)\w{0,6}|present|current|now|email|phone|mobile|tel|telephone|address|location|contact|linkedin|github|website|portfolio|https?|www|com|details|information|personal|links|curriculum|vitae|resume|ongoing|today|expected|graduated|since|issued|until)$/
+  const skip = /^(?:\d+|(?:jan|feb|mar|apr|may|june?|july?|aug|sep|oct|nov|dec)\w{0,6}|present|current|now|email|phone|mobile|tel|telephone|address|location|contact|linkedin|github|website|portfolio|https?|www|com|details|information|personal|links|curriculum|vitae|resume|ongoing|today|expected|graduated|since|issued|until|till|from|date|mail|years?|months?|yrs|mos)$/
   return [...new Set(src.lines.flatMap((l) => words(l.text)))].filter((w) => !have.has(w) && !skip.test(w))
 }

@@ -1,13 +1,14 @@
 import * as pdfjs from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { headingType } from './parse'
+import { isTableHead, tableLines } from './table'
 import { finish, isBulletGlyph, splitBullet, type Line, type Source } from './lines'
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 export { pdfjs }
 
 interface Seg { text: string; x: number; r: number; y: number; h: number; bold: boolean }
-interface Row extends Seg { segs: Seg[] }
+interface Row extends Seg { segs: Seg[]; /** already worked out, such as a table row */ lines?: Line[] }
 
 /** Merge raw text items on one baseline into words and runs; a wide gap starts a new segment. */
 function toRows(items: Seg[]): Row[] {
@@ -43,6 +44,85 @@ const asRow = (segs: Seg[]): Row => ({
   ...segs[0], segs, r: Math.max(...segs.map((s) => s.r)), h: Math.max(...segs.map((s) => s.h)),
   text: segs.map((s) => s.text).join('\t'),
 })
+
+/** Letters set apart for looks ("N A D I A"): the drawing commands still know where the words end. */
+function respace(items: Seg[], ops: { fnArray: number[]; argsArray: any[] }) {
+  const wide = items.filter((s) => /^(?:\S ){2,}\S$/.test(s.text.trim()))
+  if (!wide.length) return
+  let drawn = ''
+  ops.fnArray.forEach((fn, i) => { if (fn === pdfjs.OPS.showText) drawn += ops.argsArray[i][0].map((g: any) => (typeof g === 'number' ? '' : g?.unicode ?? '')).join('') })
+  for (const s of wide) {
+    const letters = s.text.trim().split(' ')
+    const m = new RegExp(letters.map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s*')).exec(drawn)
+    const found = m?.[0].replace(/\s+/g, ' ')
+    // If the drawing commands space every letter too, they say nothing new.
+    s.text = found && found !== letters.join(' ') ? found : letters.join('')
+  }
+}
+
+/** Take education and job tables out of the page and put finished lines in their place. */
+function tables(items: Seg[]): Row[] {
+  const rows: Seg[][] = []
+  for (const it of [...items].sort((a, b) => b.y - a.y || a.x - b.x)) {
+    const row = rows.at(-1)
+    if (row && Math.abs(row[0].y - it.y) < 3) row.push(it); else rows.push([it])
+  }
+  const cells = (row: Seg[]) => {
+    const out: Seg[] = []
+    for (const it of row.sort((a, b) => a.x - b.x)) {
+      const p = out.at(-1)
+      if (p && it.x - p.r < it.h * 0.35) { p.text += (it.x - p.r > it.h * 0.1 ? ' ' : '') + it.text; p.r = it.r } else out.push({ ...it })
+    }
+    return out
+  }
+  const done: Row[] = []
+  for (let i = 0; i < rows.length; i++) {
+    let head = cells(rows[i]), skip = 1
+    if (!isTableHead(head.map((c) => c.text))) {
+      // "Name of / Examination": a heading row written on two lines
+      const more = head.length >= 3 && rows[i + 1] && rows[i][0].y - rows[i + 1][0].y < head[0].h * 2 ? cells([...rows[i + 1]]) : []
+      if (!more.length || !more.every((m) => head.some((c) => m.x < c.r && m.r > c.x))) continue
+      head = head.map((c) => { const m = more.find((q) => q.x < c.r && q.r > c.x); return m ? { ...c, text: c.text + ' ' + m.text, x: Math.min(c.x, m.x), r: Math.max(c.r, m.r) } : c })
+      if (!isTableHead(head.map((c) => c.text))) continue
+      skip = 2
+    }
+    // The columns are the strips that text never crosses. Stop at the first row that breaks them.
+    let cols = head.map((c) => [c.x, c.r])
+    const found: { row: Seg[]; gap: number }[] = []
+    let j = i + skip
+    for (; j < rows.length; j++) {
+      const row = cells([...rows[j]])
+      const gap = rows[j - 1][0].y - rows[j][0].y
+      if (gap > head[0].h * 4 || isBulletGlyph(row[0].text) || (row.length === 1 && headingType(row[0].text))) break
+      // Give each cell the column it sits under. A centred heading may not overlap its values: then take the nearest free one.
+      const over = row.map((c) => cols.flatMap((k, n) => (c.x < k[1] && c.r > k[0] ? [n] : [])))
+      if (over.some((o) => o.length > 1)) break
+      const at = row.map((c, n) => over[n][0] ?? cols.map((k, m) => [Math.max(k[0] - c.r, c.x - k[1]), m]).filter(([, m]) => !over.some((o) => o[0] === m)).sort((x, y) => x[0] - y[0])[0]?.[1] ?? -1)
+      if (at.some((n, k) => n < 0 || (k > 0 && n < at[k - 1]))) break
+      cols = cols.map((k, n) => row.reduce((u, c, m) => (at[m] === n ? [Math.min(u[0], c.x), Math.max(u[1], c.r)] : u), k))
+      found.push({ row, gap })
+    }
+    // Lines inside one cell sit closer together than table rows do.
+    const gaps = found.slice(1).map((f) => f.gap), low = Math.min(...gaps), high = Math.max(...gaps)
+    const near = high > low * 1.12 ? (low + high) / 2 : 0
+    const year = /\b(?:19|20)\d\d\b/
+    const body: string[][] = []
+    for (const { row, gap } of found) {
+      const put = cols.map((c) => row.filter((s) => s.x < c[1] && s.r > c[0]).map((s) => s.text).join(' '))
+      const last = body.at(-1)
+      const again = put.some((t, k) => year.test(t) && year.test(last?.[k] ?? '')) // a second year means a second row
+      if (last && !again && (gap < near || (put.filter(Boolean).length <= cols.length / 2 && gap < head[0].h * 1.5))) put.forEach((t, k) => { if (t) last[k] = (last[k] + ' ' + t).trim() })
+      else body.push(put)
+    }
+    if (!body.length) continue
+    const used = new Set(rows.slice(i, j).flat())
+    for (let k = items.length - 1; k >= 0; k--) if (used.has(items[k])) items.splice(k, 1)
+    const seg: Seg = { ...head[0], r: head.at(-1)!.r }
+    done.push({ ...seg, segs: [seg], lines: tableLines(head.map((c) => c.text), body, head[0].h) })
+    i = j - 1
+  }
+  return done
+}
 
 type M = [number, number, number, number, number, number]
 const mul = (a: M, b: M): M => [a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1], a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3], a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5]]
@@ -146,8 +226,9 @@ function unwrap(rows: Row[]): Line[] {
   if (!rows.length) return []
   const colR = Math.max(...rows.map((r) => r.r)), colX = Math.min(...rows.map((r) => r.x))
   const width = colR - colX
-  const out: (Line & { x: number; tx: number; r: number; y: number; lead: number; rows: number })[] = []
+  const out: (Line & { x: number; tx: number; r: number; y: number; lead: number; rows: number; done?: boolean })[] = []
   for (const row of rows) {
+    if (row.lines) { out.push(...row.lines.map((l) => ({ ...l, x: row.x, tx: row.x, r: 0, y: row.y, lead: 0, rows: 9, done: true }))); continue }
     const b = splitBullet(row.text)
     // Where the words start, after the bullet glyph.
     const tx = b.bullet ? row.x + row.h * 0.9 : row.x
@@ -156,7 +237,7 @@ function unwrap(rows: Row[]): Line[] {
     const sameStyle = p && Math.abs(p.size - row.h) < 0.7 && (p.bold === row.bold || p.bullet)
     const tight = p && gap > 0 && gap < row.h * 2 && (p.rows < 2 || gap < p.lead * 1.25)
     const reached = p && p.r > colR - Math.max(width * 0.16, row.text.split(/\s/)[0].length * row.h * 0.55)
-    if (p && sameStyle && tight && !b.bullet && !row.text.includes('\t') && !/^[^:,.]{2,32}: /.test(row.text) && (
+    if (p && !p.done && sameStyle && tight && !b.bullet && !row.text.includes('\t') && !/^[^:,.]{2,32}: /.test(row.text) && (
       (p.bullet && row.x > p.x + 2.5) ||
       (!p.bullet && reached && !p.text.includes('\t') && p.text.length > 45 && !p.bold && Math.abs(row.x - p.tx) < 3)
     )) {
@@ -198,8 +279,10 @@ export async function readPdf(data: ArrayBuffer, onScan?: (pages: HTMLCanvasElem
       items.push({ text: it.str, x, r: x + it.width, y, h: it.height || Math.abs(a), bold: isBold(it.fontName) })
       chars += it.str.trim().length
     }
+    respace(items, ops)
     items.push(...drawnBullets(ops, items))
-    const cols = columns(toRows(items), width, gutter)
+    const grids = tables(items)
+    const cols = columns([...toRows(items), ...grids].sort((a, b) => b.y - a.y), width, gutter)
     if (cols.gutter === null || gutter === null || Math.abs(cols.gutter - gutter) > 25) flush()
     gutter = cols.gutter
     for (const b of cols.blocks) {
