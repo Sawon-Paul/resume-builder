@@ -7,12 +7,14 @@ import { APP_NAME, REPORT } from './App'
 import { lang, setLang } from '../i18n'
 import { Guide } from './Guide'
 import { Icon } from './Icon'
-import { deleteResume, listResumes, saveResume } from './store'
+import { deleteResume, listResumes, loadResume, saveResume } from './store'
+import { download } from '../export'
 
 export function Home({ onOpen }: { onOpen: (r: Resume, notes?: string[], imported?: boolean) => void }) {
   const [mine, setMine] = useState(listResumes)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
+  const [told, setTold] = useState('')
   const [over, setOver] = useState(false)
   const [paste, setPaste] = useState<string | null>(null)
   const [guide, setGuide] = useState(false)
@@ -22,9 +24,18 @@ export function Home({ onOpen }: { onOpen: (r: Resume, notes?: string[], importe
   useEffect(() => { live.current = true; return () => { live.current = false } }, [])
 
   const run = async (job: Promise<Imported>) => {
-    setError(''); setBusy('Reading your file')
+    setError(''); setTold(''); setBusy('Reading your file')
     try {
-      const { resume, notes } = await job
+      const { resume, notes, all } = await job
+      if (all) {
+        // Never replace newer work with an older copy.
+        const fresh = all.filter((r) => (loadResume(r.id)?.updatedAt ?? -1) < r.updatedAt)
+        const ok = fresh.every(saveResume)
+        setMine(listResumes())
+        if (ok) setTold(fresh.length ? `Restored ${fresh.length} resume${fresh.length === 1 ? '' : 's'}.` : 'Everything in that backup is already here.')
+        else setError('Not everything could be restored. Browser storage is full or blocked.')
+        return
+      }
       if (live.current) onOpen(resume, notes, true)
     } catch (e) {
       if (!(e instanceof ReadError)) console.warn(e)
@@ -58,6 +69,7 @@ export function Home({ onOpen }: { onOpen: (r: Resume, notes?: string[], importe
               <input ref={input} type="file" accept={ACCEPT} hidden onChange={(e) => { take(e.target.files?.[0]); e.target.value = '' }} />
             </div>
             {error ? <p className="error" role="alert">{error}</p> : null}
+            {told ? <p role="status"><strong>{told}</strong></p> : null}
             <div className="row">
               <button className="btn" onClick={() => { setGuide(true); scrollTo(0, 0) }}>Help me make one</button>
               <button className="btn" onClick={() => fresh()}>Blank resume</button>
@@ -78,7 +90,7 @@ export function Home({ onOpen }: { onOpen: (r: Resume, notes?: string[], importe
         {mine.length || gone ? (
           <section>
             <h2>Your resumes</h2>
-            <p className="soft">Saved in this browser only. Download a backup if you switch device or clear your browsing data.</p>
+            <p className="soft">Saved in this browser only. Before you switch device or clear your browsing data, back them up. To restore, upload the backup file here.</p>
             {gone ? <p className="undo">Deleted “{gone.name}”. <button className="link" onClick={() => { saveResume(gone); setGone(null); setMine(listResumes()) }}>Undo</button></p> : null}
             <ul className="mine">
               {mine.map((r) => (
@@ -89,6 +101,7 @@ export function Home({ onOpen }: { onOpen: (r: Resume, notes?: string[], importe
                 </li>
               ))}
             </ul>
+            {mine.length ? <button className="link" onClick={() => download(new Blob([JSON.stringify({ resumes: mine })], { type: 'application/json' }), 'All resumes backup.json')}>Back up all of them</button> : null}
           </section>
         ) : null}
 

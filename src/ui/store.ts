@@ -43,14 +43,37 @@ export function useResume(initial: Resume) {
 
   const latest = useRef(h.now)
   latest.current = h.now
+  // What storage holds, as far as this tab knows. Never write unless something changed here:
+  // a second tab may have saved newer work.
+  const stored = useRef<Resume | null>(null)
+  if (stored.current === null && loadResume(initial.id)) stored.current = initial
+  const save = useCallback(() => {
+    if (latest.current === stored.current) return true
+    const ok = saveResume(latest.current)
+    if (ok) stored.current = latest.current
+    return ok
+  }, [])
   useEffect(() => {
-    const t = setTimeout(() => setSaved(saveResume(h.now)), 300)
+    const t = setTimeout(() => setSaved(save()), 300)
     return () => clearTimeout(t)
-  }, [h.now])
+  }, [h.now, save])
+  // Edited in another tab: show that version here, with undo to go back.
   useEffect(() => {
-    const flush = () => { saveResume(latest.current) }
+    const sync = (e: StorageEvent) => {
+      if (e.key !== KEY + initial.id || !e.newValue) return
+      const r = loadResume(initial.id)
+      if (!r) return
+      stored.current = r
+      last.current.key = ''
+      setH((x) => ({ past: [...x.past.slice(-99), x.now], now: r, next: [] }))
+    }
+    addEventListener('storage', sync)
+    return () => removeEventListener('storage', sync)
+  }, [initial.id])
+  useEffect(() => {
+    const flush = () => { save() }
     addEventListener('pagehide', flush)
     return () => { removeEventListener('pagehide', flush); flush() }
-  }, [])
+  }, [save])
   return { resume: h.now, update, undo, redo, canUndo: h.past.length > 0, canRedo: h.next.length > 0, saved }
 }

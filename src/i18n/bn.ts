@@ -14,7 +14,9 @@ const exact: Record<string, string> = {
   'Paste your resume or LinkedIn profile text': 'আপনার রেজুমে বা LinkedIn প্রোফাইলের লেখা পেস্ট করুন',
   'Build from this text': 'এই লেখা থেকে বানান',
   'Your resumes': 'আপনার রেজুমেগুলো',
-  'Saved in this browser only. Download a backup if you switch device or clear your browsing data.': 'শুধু এই ব্রাউজারে সেভ থাকে। ডিভাইস বদলালে বা ব্রাউজারের ডেটা মুছলে আগে ব্যাকআপ ডাউনলোড করুন।',
+  'Saved in this browser only. Before you switch device or clear your browsing data, back them up. To restore, upload the backup file here.': 'শুধু এই ব্রাউজারে সেভ থাকে। ডিভাইস বদলানোর বা ব্রাউজারের ডেটা মোছার আগে ব্যাকআপ নিন। ফেরত আনতে ব্যাকআপ ফাইলটি এখানে আপলোড করুন।',
+  'Back up all of them': 'সবগুলোর ব্যাকআপ নিন', 'Everything in that backup is already here.': 'ব্যাকআপের সবকিছু এখানে আগে থেকেই আছে।', 'Not everything could be restored. Browser storage is full or blocked.': 'সবকিছু ফেরত আনা যায়নি। ব্রাউজারের জায়গা ভর্তি বা বন্ধ।',
+  'Something went wrong on this page': 'এই পেজে কোনো সমস্যা হয়েছে', 'Your resumes are still saved in this browser.': 'আপনার রেজুমেগুলো এই ব্রাউজারে সেভ আছে।', 'Try again': 'আবার চেষ্টা করুন', Preview: 'প্রিভিউ',
   Undo: 'ফিরিয়ে আনুন', Duplicate: 'কপি করুন', Delete: 'মুছুন',
   'Pick a look': 'একটি ডিজাইন বেছে নিন',
   'Switch whenever you like. Your words stay put.': 'যখন খুশি বদলান। আপনার লেখা ঠিকই থাকবে।',
@@ -135,6 +137,7 @@ const exact: Record<string, string> = {
 }
 
 const patterns: Words['patterns'] = [
+  [/^Restored (\d+) resumes?\.$/, (a) => `${a}টি রেজুমে ফেরত আনা হয়েছে।`],
   [/^Step (\d+) of (\d+)$/, (a, b) => `ধাপ ${a} / ${b}`],
   [/^Deleted “(.*)”\.$/, (a) => `“${a}” মুছে ফেলা হয়েছে।`],
   [/^Deleted “$/, () => 'মুছে ফেলা হয়েছে: “'],

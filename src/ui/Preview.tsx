@@ -43,7 +43,7 @@ export function Preview({ resume, onPages }: { resume: Resume; onPages: (n: numb
 
   const a4 = resume.design.page === 'A4'
   return (
-    <div className="preview" data-state={state}>
+    <div className="preview" data-state={state} role="region" aria-label="Preview" tabIndex={0}>
       <p className="meta" role="status">{state === 'error' ? 'The preview could not be drawn. Undo your last change to get it back.' : `${count} page${count > 1 ? 's' : ''}, ${a4 ? 'A4' : 'US Letter'}`}</p>
       {UNSUPPORTED.test(key) ? <p className="warn">Some of your text uses a script the PDF fonts here can’t draw yet. The Word download will show it correctly.</p> : null}
       {/* React must not manage these children: the canvases are swapped in by hand. */}
