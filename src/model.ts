@@ -40,6 +40,10 @@ export interface Basics {
   /** data: URL, JPEG or PNG */
   photo: string
   showPhoto: boolean
+  /** these three are only used by the Japanese form */
+  furigana: string
+  birth: string
+  wishes: string
 }
 
 export interface Design {
@@ -105,7 +109,7 @@ const usesLetter = () => {
 export function blankResume(name = 'Untitled resume'): Resume {
   return {
     id: uid(), name, updatedAt: Date.now(),
-    basics: { name: '', title: '', email: '', phone: '', location: '', links: [], photo: '', showPhoto: true },
+    basics: { name: '', title: '', email: '', phone: '', location: '', links: [], photo: '', showPhoto: true, furigana: '', birth: '', wishes: '' },
     sections: [
       newSection('summary'),
       newSection('experience', { entries: [newEntry({ bullets: [''] })] }),
@@ -134,7 +138,7 @@ export function sanitize(raw: any): Resume {
       name: s(b.name), title: s(b.title), email: s(b.email), phone: s(b.phone), location: s(b.location),
       links: arr(b.links).map(s).filter(Boolean),
       photo: /^data:image\/(png|jpeg);base64,/.test(s(b.photo)) ? b.photo : '',
-      showPhoto: b.showPhoto !== false,
+      showPhoto: b.showPhoto !== false, furigana: s(b.furigana), birth: s(b.birth), wishes: s(b.wishes),
     },
     sections: arr(raw?.sections).map((x) => {
       const type: SectionType = x?.type in CATALOG ? x.type : 'custom'

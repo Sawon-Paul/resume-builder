@@ -2,7 +2,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import type { Resume } from '../model'
 import { review } from '../review'
 import { FORMATS, download, exportAs, type Format } from '../export'
-import type { Opened } from './App'
+import { REPORT, type Opened } from './App'
 import { Content } from './Content'
 import { DesignPanel } from './DesignPanel'
 import { Check } from './Check'
@@ -79,7 +79,7 @@ export function Editor({ opened }: { opened: Opened }) {
         </div>
         {notes.length ? (
           <div className="notes" role="status">
-            <div><strong>Your file is ready to edit. Please check:</strong><ul>{notes.map((n) => <li key={n}>{n}</li>)}</ul></div>
+            <div><strong>Your file is ready to edit. Please check:</strong><ul>{notes.map((n) => <li key={n}>{n}</li>)}</ul><a href={REPORT} target="_blank" rel="noreferrer">Report a file that reads badly</a></div>
             <button className="icon" aria-label="Dismiss" onClick={() => setNotes([])}><Icon n="x" /></button>
           </div>
         ) : null}

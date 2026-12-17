@@ -7,6 +7,8 @@ import { loadResume, saveResume } from './store'
 const Editor = lazy(() => import('./Editor').then((m) => ({ default: m.Editor })))
 
 export const APP_NAME = 'Resume Builder'
+/** Opens a public form, so the template warns against pasting personal details. */
+export const REPORT = 'https://github.com/Sawon-Paul/resume-builder/issues/new?title=Problem:%20&body=' + encodeURIComponent('What did you do?\n\n\nWhat went wrong?\n\n\nWhich browser and device?\n\n\n(This page is public. Please do not attach your resume or paste personal details.)')
 
 export interface Opened { resume: Resume; notes: string[]; imported: boolean }
 

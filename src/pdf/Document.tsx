@@ -2,6 +2,7 @@ import { Document, Image, Link, Page, Text, View } from '@react-pdf/renderer'
 import type { ReactNode } from 'react'
 import { dateRange, fullUrl, prettyUrl, visible, type Entry, type Resume, type Section } from '../model'
 import { templateOf } from './templates'
+import { Rirekisho } from './Rirekisho'
 import { fontStack } from './fonts'
 
 const INK = '#1b1f23'
@@ -16,9 +17,21 @@ export function inkOn(hex: string): string {
 const SIDE = new Set(['skills', 'languages', 'interests', 'certifications', 'awards'])
 
 export function ResumeDocument({ resume }: { resume: Resume }) {
+  return templateOf(resume.design.template).form === 'ja' ? <Rirekisho resume={resume} /> : <Standard resume={resume} />
+}
+
+/** Letters beyond Latin, Greek and Cyrillic stand taller and need more room per line. */
+const tall = (t: string) => /[\u0590-\u1fff\u3000-\ud7af]/.test(t.replace(/[\u1e00-\u1fff]/g, ''))
+
+function Standard({ resume }: { resume: Resume }) {
   const r = visible(resume)
   const d = r.design, b = r.basics, t = templateOf(d.template)
   const family = fontStack(d.font, JSON.stringify([{ ...b, photo: '' }, r.sections]))
+  // Mostly Arabic letters: mirror the page.
+  const all = JSON.stringify([b.name, b.title, r.sections.map((s) => [s.title, s.text, s.entries.map((e) => [e.title, e.org, e.bullets])])])
+  const rtl = (all.match(/[\u0600-\u06ff\u0750-\u077f]/gu) ?? []).length > (all.match(/[A-Za-z]/g) ?? []).length
+  const way = rtl ? ({ direction: 'rtl', textAlign: 'right' } as const) : {}
+  const row = rtl ? 'row-reverse' : 'row'
   const S = d.size, G = d.spacing * S
   const sided = t.layout !== 'single'
   const photo = b.photo && b.showPhoto ? <Image src={b.photo} style={{ width: S * 6.4, height: S * 6.4, objectFit: 'cover', borderRadius: S * 0.4 }} /> : null
@@ -35,14 +48,14 @@ export function ResumeDocument({ resume }: { resume: Resume }) {
   const centered = t.header === 'center'
   const nameColor = onBand ?? (centered ? INK : d.accent)
   const line = (
-    <Text style={{ fontSize: S * 0.95, color: onBand ?? SOFT, marginTop: G * 0.4, textAlign: centered ? 'center' : 'left' }}>
+    <Text style={{ fontSize: S * 0.95, color: onBand ?? SOFT, marginTop: G * 0.4, textAlign: centered ? 'center' : rtl ? 'right' : 'left' }}>
       {contact.map((c, i) => <Text key={i}>{i ? '  |  ' : ''}{item(c, onBand ?? SOFT)}</Text>)}
     </Text>
   )
   const name = (
     <>
-      {b.name ? <Text style={{ fontSize: S * 2.3, fontWeight: 700, color: nameColor, lineHeight: 1.15, textAlign: centered ? 'center' : 'left' }}>{b.name}</Text> : null}
-      {b.title ? <Text style={{ fontSize: S * 1.2, color: onBand ?? INK, marginTop: G * 0.2, textAlign: centered ? 'center' : 'left' }}>{b.title}</Text> : null}
+      {b.name ? <Text style={{ fontSize: S * 2.3, fontWeight: 700, color: nameColor, lineHeight: tall(b.name) ? 1.75 : 1.15, ...way, textAlign: centered ? 'center' : rtl ? 'right' : 'left' }}>{b.name}</Text> : null}
+      {b.title ? <Text style={{ fontSize: S * 1.2, color: onBand ?? INK, marginTop: G * 0.2, ...(tall(b.title) ? { lineHeight: 1.75 } : {}), ...way, textAlign: centered ? 'center' : rtl ? 'right' : 'left' }}>{b.title}</Text> : null}
     </>
   )
   const header: ReactNode = t.header === 'split' && !sided
@@ -66,26 +79,26 @@ export function ResumeDocument({ resume }: { resume: Resume }) {
 
   const heading = (s: { title: string }, side = false) => {
     const style = t.heading
-    if (style === 'boxed') return <Text minPresenceAhead={S * 4} style={{ fontSize: S * 1.05, fontWeight: 700, color: inkOn(d.accent), backgroundColor: d.accent, paddingVertical: S * 0.2, paddingHorizontal: S * 0.5, marginBottom: G * 0.5 }}>{s.title}</Text>
+    if (style === 'boxed') return <Text minPresenceAhead={S * 4} style={{ fontSize: S * 1.05, fontWeight: 700, color: inkOn(d.accent), backgroundColor: d.accent, paddingVertical: S * 0.2, paddingHorizontal: S * 0.5, marginBottom: G * 0.5, ...way }}>{s.title}</Text>
     return (
       <View minPresenceAhead={S * 4} style={{
         marginBottom: G * 0.45,
         ...(style === 'rule' ? { borderBottomWidth: 0.75, borderBottomColor: centered ? INK : d.accent, paddingBottom: S * 0.2 } : {}),
         ...(style === 'thick' ? { borderTopWidth: 0.75, borderTopColor: '#c4c9ce', paddingTop: G * 0.5 } : {}),
       }}>
-        <Text style={{ fontSize: S * (style === 'thick' ? 1.3 : side ? 1.05 : 1.15), fontWeight: 700, color: d.accent }}>{style === 'caps' ? s.title.toUpperCase() : s.title}</Text>
+        <Text style={{ fontSize: S * (style === 'thick' ? 1.3 : side ? 1.05 : 1.15), fontWeight: 700, color: d.accent, ...(tall(s.title) ? { lineHeight: 1.75 } : {}), ...way }}>{style === 'caps' ? s.title.toUpperCase() : s.title}</Text>
       </View>
     )
   }
 
   const bullet = (text: string, key: number) => (
-    <View key={key} wrap={false} style={{ flexDirection: 'row', marginTop: G * 0.18 }}>
+    <View key={key} wrap={false} style={{ flexDirection: row, marginTop: G * 0.18 }}>
       <Text style={{ width: S * 1.1 }}>•</Text>
-      <Text style={{ flex: 1 }}>{text}</Text>
+      <Text style={{ flex: 1, ...way }}>{text}</Text>
     </View>
   )
 
-  const entry = (e: Entry, i: number, side: boolean) => {
+  const entry = (e: Entry, i: number, side: boolean, plain = false) => {
     const dates = dateRange(e)
     const sub = [e.org, e.location].filter(Boolean).join(', ')
     const top = e.title || sub
@@ -93,13 +106,13 @@ export function ResumeDocument({ resume }: { resume: Resume }) {
     const head = (
       <>
         {top ? (
-          <View style={{ flexDirection: side ? 'column' : 'row', justifyContent: 'space-between', gap: side ? 0 : S }}>
-            <Text style={{ flex: side ? undefined : 1, fontWeight: 700 }}>{top}</Text>
+          <View style={{ flexDirection: side ? 'column' : row, justifyContent: 'space-between', gap: side ? 0 : S }}>
+            <Text style={{ flex: side ? undefined : 1, fontWeight: plain ? 400 : 700, ...way }}>{top}</Text>
             {dates && !side ? <Text style={{ color: SOFT }}>{dates}</Text> : null}
           </View>
         ) : null}
-        {e.title && sub ? <Text style={{ color: narrow ? SOFT : INK, fontStyle: 'italic' }}>{sub}</Text> : null}
-        {dates && (side || !top) ? <Text style={{ color: SOFT }}>{dates}</Text> : null}
+        {e.title && sub ? <Text style={{ color: narrow ? SOFT : INK, fontStyle: 'italic', ...way }}>{sub}</Text> : null}
+        {dates && (side || !top) ? <Text style={{ color: SOFT, ...way }}>{dates}</Text> : null}
         {e.url ? <Link src={fullUrl(e.url)} style={{ color: d.accent, textDecoration: 'none' }}>{prettyUrl(e.url)}</Link> : null}
       </>
     )
@@ -113,14 +126,14 @@ export function ResumeDocument({ resume }: { resume: Resume }) {
   }
 
   const body = (s: Section, side = false): ReactNode => {
-    if (s.kind === 'text') return s.text.split(/\n+/).map((p, i) => <Text key={i} style={{ marginTop: i ? G * 0.4 : 0 }}>{p}</Text>)
-    if (s.kind === 'entries') return s.entries.map((e, i) => entry(e, i, side))
+    if (s.kind === 'text') return s.text.split(/\n+/).map((p, i) => <Text key={i} style={{ marginTop: i ? G * 0.4 : 0, ...way }}>{p}</Text>)
+    if (s.kind === 'entries') return s.entries.map((e, i) => entry(e, i, side, !!t.academic && s.type === 'publications'))
     return s.groups.map((g, i) => (
       <View key={g.id} style={{ marginTop: i ? G * (side ? 0.5 : 0.2) : 0 }}>
         {side && g.name ? <Text style={{ fontWeight: 700 }}>{g.name}</Text> : null}
         {side
           ? g.tags.map((x, k) => <Text key={k} style={{ marginTop: k ? G * 0.12 : 0 }}>{x}</Text>)
-          : <Text>{g.name ? <Text style={{ fontWeight: 700 }}>{g.name}: </Text> : null}{g.tags.join(', ')}</Text>}
+          : <Text style={way}>{g.name ? <Text style={{ fontWeight: 700 }}>{g.name}: </Text> : null}{g.tags.join(', ')}</Text>}
       </View>
     ))
   }

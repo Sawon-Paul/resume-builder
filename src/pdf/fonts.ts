@@ -25,12 +25,15 @@ const SCRIPTS: [string, RegExp][] = [
 const OTHER: [string, RegExp][] = [
   ['bengali', /[ঀ-৿]/],
   ['devanagari', /[ऀ-ॿ]/],
-  ['jp', /[぀-ヿ]/],
+  ['arabic', /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFE]/],
+  ['thai', /[\u0E00-\u0E7F]/],
+  ['tamil', /[\u0B80-\u0BFF]/],
+  ['jp', /[\u3040-\u30FF]/],
   ['kr', /[가-힯ᄀ-ᇿ]/],
   ['sc', /[一-鿿　-〿＀-￯]/],
 ]
 /** Scripts no bundled font can draw. The editor warns about these. */
-export const UNSUPPORTED = /[֐-ࣿ฀-๿஀-௿ఀ-෿਀-୿ក-៿က-႟ﭐ-﷿]/
+export const UNSUPPORTED = /[\u0590-\u05FF\u0700-\u074F\u0780-\u08FF\u0C00-\u0DFF\u0A00-\u0B7F\u1780-\u17FF\u1000-\u109F]/
 
 const done = new Set<string>()
 function register(family: string, f: () => { src: string; fontWeight: number; fontStyle?: 'normal' | 'italic' }[]) {
@@ -39,7 +42,12 @@ function register(family: string, f: () => { src: string; fontWeight: number; fo
   done.add(family)
 }
 // Splitting words with hyphens breaks keyword matching, so never do it. CJK may break anywhere.
-Font.registerHyphenationCallback((w) => (/[぀-ヿ一-鿿]/.test(w) ? [...w].flatMap((c, i, a) => (i < a.length - 1 ? [c, ''] : [c])) : [w]))
+// Thai has no spaces between words, so ask the browser where they are.
+const thai = typeof Intl !== 'undefined' && 'Segmenter' in Intl ? new Intl.Segmenter('th', { granularity: 'word' }) : null
+Font.registerHyphenationCallback((w) => {
+  const parts = thai && /[\u0E00-\u0E7F]/.test(w) ? [...thai.segment(w)].map((s) => s.segment) : /[\u3040-\u30FF\u4E00-\u9FFF]/.test(w) ? [...w] : [w]
+  return parts.flatMap((c, i) => (i < parts.length - 1 ? [c, ''] : [c]))
+})
 
 /** Register only the font files this text needs and return the fallback list. */
 export function fontStack(font: string, text: string): string[] {

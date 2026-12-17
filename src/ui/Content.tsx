@@ -2,6 +2,8 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode 
 import { CATALOG, newEntry, newGroup, newSection, type Basics, type Entry, type Resume, type Section, type SectionType } from '../model'
 import { splitTags } from '../import/parse'
 import { draftSummary } from '../review'
+import { jobFor } from '../review/ideas'
+import { templateOf } from '../pdf/templates'
 import { Icon } from './Icon'
 import type { Target } from './Editor'
 import type { Update } from './store'
@@ -72,7 +74,7 @@ export function Content({ resume, update, target }: { resume: Resume; update: Up
   return (
     <div ref={root}>
       <Box id="basics" title="Your details" open={open === 'basics'} onToggle={() => setOpen(open === 'basics' ? '' : 'basics')}>
-        <BasicsForm b={resume.basics} set={(p, k) => update((r) => ({ ...r, basics: { ...r.basics, ...p } }), k)} />
+        <BasicsForm b={resume.basics} form={templateOf(resume.design.template).form === 'ja'} set={(p, k) => update((r) => ({ ...r, basics: { ...r.basics, ...p } }), k)} />
       </Box>
       {resume.sections.map((s, i) => {
         const title = s.title || CATALOG[s.type].title
@@ -112,7 +114,7 @@ function Box({ id, title, open, onToggle, tools, muted, children }: { id: string
   )
 }
 
-function BasicsForm({ b, set }: { b: Basics; set: (p: Partial<Basics>, key?: string) => void }) {
+function BasicsForm({ b, form, set }: { b: Basics; form: boolean; set: (p: Partial<Basics>, key?: string) => void }) {
   const [err, setErr] = useState('')
   const photo = async (f?: File) => {
     if (!f) return
@@ -136,6 +138,13 @@ function BasicsForm({ b, set }: { b: Basics; set: (p: Partial<Basics>, key?: str
         <Field label="Email" type="email" value={b.email} onChange={(email) => set({ email }, 'b-email')} autoComplete="email" />
         <Field label="Phone" type="tel" value={b.phone} onChange={(phone) => set({ phone }, 'b-phone')} autoComplete="tel" />
         <Field label="City and country" value={b.location} onChange={(location) => set({ location }, 'b-loc')} />
+        {form ? (
+          <>
+            <Field label="Name reading (ふりがな)" value={b.furigana} onChange={(furigana) => set({ furigana }, 'b-furi')} />
+            <Field label="Date of birth" type="date" value={b.birth} onChange={(birth) => set({ birth }, 'b-birth')} />
+            <Field label="Requests to the employer (本人希望)" value={b.wishes} placeholder="貴社の規定に従います。" onChange={(wishes) => set({ wishes }, 'b-wish')} />
+          </>
+        ) : null}
       </div>
       <ListField label="Links" value={b.links} onChange={(links) => set({ links }, 'b-links')} split={splitLinks} join={'\n'} hint="One per line: LinkedIn, portfolio, GitHub" />
       <div className="photo">
@@ -238,6 +247,7 @@ function Bullets({ e, set }: { e: Entry; set: (p: Partial<Entry>, k?: string) =>
       focus(Math.max(0, i - 1))
     }
   }
+  const ideas = jobFor(e.title)?.lines.filter((l) => !e.bullets.includes(l)) ?? []
   return (
     <div className="bullets" ref={box}>
       <span className="lab">Bullet points</span>
@@ -255,6 +265,12 @@ function Bullets({ e, set }: { e: Entry; set: (p: Partial<Entry>, k?: string) =>
         </div>
       ))}
       <button className="link" onClick={() => { set({ bullets: [...e.bullets, ''] }); focus(e.bullets.length) }}><Icon n="plus" s={14} />Add a bullet point</button>
+      {ideas.length ? (
+        <details className="ideas"><summary>Ideas for this job</summary>
+          <p className="soft">Add only what’s true, then replace the [blanks].</p>
+          <ul>{ideas.map((l) => <li key={l}><button className="chip" onClick={() => set({ bullets: [...e.bullets.filter(Boolean), l] })}><Icon n="plus" s={14} />{l}</button></li>)}</ul>
+        </details>
+      ) : null}
     </div>
   )
 }

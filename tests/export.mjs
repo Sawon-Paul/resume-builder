@@ -36,7 +36,7 @@ const compare = (label, { want, got, notes }, ordered = true) => {
   }
   check(label, 'nothing lost', !notes.length, notes.join())
 }
-const T = process.argv[2] ? [process.argv[2]] : ['modern', 'classic', 'executive', 'compact', 'technical', 'margin', 'banner', 'sidebar', 'duo']
+const T = process.argv[2] ? [process.argv[2]] : ['modern', 'classic', 'executive', 'compact', 'technical', 'academic', 'margin', 'banner', 'sidebar', 'duo']
 let slow = 0
 for (const t of T) for (const kind of ['sample', 'long', 'world']) {
   const r = await run(kind, t, 'pdf')
