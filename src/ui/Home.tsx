@@ -3,7 +3,9 @@ import { blankResume, sampleResume, type Resume } from '../model'
 import { ACCEPT, cloneResume, importFile, importText, type Imported } from '../import'
 import { ReadError } from '../import/lines'
 import { TEMPLATES } from '../pdf/templates'
-import { APP_NAME } from './App'
+import { APP_NAME, REPORT } from './App'
+import { lang, setLang } from '../i18n'
+import { Guide } from './Guide'
 import { Icon } from './Icon'
 import { deleteResume, listResumes, saveResume } from './store'
 
@@ -13,6 +15,7 @@ export function Home({ onOpen }: { onOpen: (r: Resume, notes?: string[], importe
   const [error, setError] = useState('')
   const [over, setOver] = useState(false)
   const [paste, setPaste] = useState<string | null>(null)
+  const [guide, setGuide] = useState(false)
   const [gone, setGone] = useState<Resume | null>(null)
   const input = useRef<HTMLInputElement>(null)
   const live = useRef(true)
@@ -36,9 +39,10 @@ export function Home({ onOpen }: { onOpen: (r: Resume, notes?: string[], importe
     onOpen(t ? { ...r, design: { ...r.design, template: t.id, font: t.font, accent: t.accent, size: t.size, spacing: t.spacing, margin: t.margin } } : r)
   }
 
+  if (guide) return <div className="home"><Guide onDone={(r) => onOpen(r)} onCancel={() => setGuide(false)} /></div>
   return (
     <div className="home" onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={(e) => { if (!e.relatedTarget) setOver(false) }} onDrop={drop}>
-      <header className="top"><span className="brand"><img src="./icon.svg" alt="" width="28" height="28" />{APP_NAME}</span></header>
+      <header className="top"><span className="brand"><img src="./icon.svg" alt="" width="28" height="28" />{APP_NAME}</span><button className="link" lang={lang === 'bn' ? 'en' : 'bn'} onClick={() => setLang(lang === 'bn' ? 'en' : 'bn')}>{lang === 'bn' ? 'English' : 'বাংলা'}</button></header>
       <main>
         <section className="hero">
           <div>
@@ -55,7 +59,8 @@ export function Home({ onOpen }: { onOpen: (r: Resume, notes?: string[], importe
             </div>
             {error ? <p className="error" role="alert">{error}</p> : null}
             <div className="row">
-              <button className="btn" onClick={() => fresh()}>Start from scratch</button>
+              <button className="btn" onClick={() => { setGuide(true); scrollTo(0, 0) }}>Help me make one</button>
+              <button className="btn" onClick={() => fresh()}>Blank resume</button>
               <button className="btn" onClick={() => setPaste(paste === null ? '' : null)} aria-expanded={paste !== null}>Paste text</button>
               <button className="btn" onClick={() => onOpen(sampleResume())}>See an example</button>
             </div>
@@ -102,11 +107,14 @@ export function Home({ onOpen }: { onOpen: (r: Resume, notes?: string[], importe
 
         <section className="facts">
           <div><h3>Your resume stays with you</h3><p>Files are read and built on your own device. Nothing is uploaded to a server.</p></div>
-          <div><h3>Safe for hiring software</h3><p>Six of the nine templates use one plain column with real text, so application systems can read every word.</p></div>
+          <div><h3>Safe for hiring software</h3><p>Most templates use one plain column with real text, so application systems can read every word.</p></div>
           <div><h3>Works without internet</h3><p>After your first visit it opens offline. Choose “Install” or “Add to Home Screen” in your browser’s menu to keep it as an app.</p></div>
           <div><h3>No made-up claims</h3><p>Fixes correct and tighten what you wrote. Where a number would help, it asks you for it.</p></div>
         </section>
       </main>
+      <footer>
+        <a href="./ats-resume-checker/">ATS resume checker</a><a href="./pdf-resume-to-word/">PDF resume to Word</a><a href="./resume-with-no-experience/">First resume</a><a href="./cover-letter/">Cover letters</a><a href="./privacy/">Privacy</a><a href={REPORT} target="_blank" rel="noreferrer">Report a problem</a>
+      </footer>
     </div>
   )
 }

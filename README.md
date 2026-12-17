@@ -23,10 +23,12 @@ It is plain static files with no server or database, so `dist` also works on any
 |---|---|
 | `src/model.ts` | The shape of a resume. Everything reads and writes this. |
 | `src/import` | File readers, then `parse.ts` turns text into a resume |
-| `src/review` | Score, fixes, job matching |
+| `src/review` | Score, fixes, job matching, spelling, example lines by job |
 | `src/pdf` | Templates and fonts |
 | `src/export` | Word, ODT, RTF, text, Markdown, HTML, pictures, JSON |
 | `src/ui` | The screens |
+| `src/i18n` | Bengali menus. Add a line to `bn.ts` when you add text to a screen |
+| `scripts/pages.mjs` | Privacy page, help pages and sitemap |
 
 Change the site's name in `src/ui/App.tsx`, `src/ui/Editor.tsx`, `index.html` and `public/manifest.webmanifest`.
 To add a template, add an entry in `src/pdf/templates.ts` and run `npm run thumbs`.
@@ -38,4 +40,4 @@ To add a template, add an entry in `src/pdf/templates.ts` and run `npm run thumb
 ## Notes for this setup
 
 - Vite stays on version 7 with the WebAssembly build of Rollup: Windows Smart App Control blocks the native files of newer versions.
-- `public/ocr/eng.traineddata.gz` is the English reading data for scans. `public/fonts` holds the Japanese, Korean and Chinese fonts.
+- `public/ocr/eng.traineddata.gz` is the English reading data for scans. `public/fonts` holds the Japanese, Korean, Chinese, Arabic, Thai and Tamil fonts.

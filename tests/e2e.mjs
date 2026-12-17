@@ -9,7 +9,7 @@ const ready = (p) => p.waitForSelector('.preview[data-state=ok] canvas', { state
 const score = async () => +(await page.locator('.tabs .score').innerText())
 const ok = (what, v, d) => check('ui', what, v, d)
 await shot(page, 'home')
-ok('template pictures load', await page.evaluate(() => Promise.all([...document.querySelectorAll('.templates img')].map((i) => { i.loading = 'eager'; return i.decode().then(() => 1, () => 0) })).then((a) => a.length === 9 && a.every(Boolean))))
+ok('template pictures load', await page.evaluate(() => Promise.all([...document.querySelectorAll('.templates img')].map((i) => { i.loading = 'eager'; return i.decode().then(() => 1, () => 0) })).then((a) => a.length === 11 && a.every(Boolean))))
 
 // a messy resume, pasted
 const MESSY = `maria lopez

@@ -41,6 +41,13 @@ const keepCase = (from: string, to: string) => (from === from.toUpperCase() && f
 const fixSpelling = (t: string) => t.replace(/\p{L}+/gu, (w) => { const g = MISSPELLINGS.get(w.toLowerCase()); return g ? keepCase(w, g) : w })
 // Not inside addresses such as github.com/name
 const fixProper = (t: string) => t.replace(/(?<![\w./@-])[A-Za-z]+(?![\w/@-]|\.\w)/g, (w) => (w === w.toUpperCase() ? w : PROPER.get(w.toLowerCase()) ?? w))
+/** Repeated words and a/an: only cases without exceptions. */
+const fixGrammar = (t: string) => t
+  .replace(/\b(the|a|an|and|to|of|in|for|with|on|at|is|was|by|from)\s+\1\b(?![\w-])/gi, '$1')
+  .replace(/(^|[.!?] )A (?=(?:hour|honest|honou?r|[aio][a-z]{2,}|e(?!u)[a-z]{2,}|un(?:der|expected|usual|paid)|up(?:date|grade))[a-z]*\b)(?!one\b|once\b|and\b|are\b|also\b)/g, '$1An ')
+  .replace(/\ba (?=(?:hour|honest|honou?r|[aio][a-z]{2,}|e(?!u)[a-z]{2,}|un(?:der|expected|usual|paid)|up(?:date|grade))[a-z]*\b)(?!one\b|once\b|and\b|are\b|also\b)/g, 'an ')
+  .replace(/\b([Aa])n (?=[bcdfgjklmnpqrstvwxz][a-z]{3,}|uni(?:t|que|on|form|versity)\b|user\b|european\b)/g, '$1 ')
+  .replace(/\b(could|should|would|must) of\b(?! course)/g, '$1 have')
 const fixSpacing = (t: string) => t.replace(/[ \t]{2,}/g, ' ').replace(/ +([,;:!?](?=\s|$)|\.(?=\s|$))/g, '$1').replace(/([,;])(?=\p{L})/gu, '$1 ').replace(/\.{2,}$/, '.').trim()
 const EMOJI = /[\p{Extended_Pictographic}\u{FE0F}\u{1F3FB}-\u{1F3FF}]/gu
 const SAFE_PICTO = /[©®™↔↕↗↘]/
@@ -68,7 +75,10 @@ export function draftSummary(r: Resume): string | null {
   const jobs = v.sections.filter((s) => s.type === 'experience').flatMap((s) => s.entries)
   const skills = v.sections.filter((s) => s.type === 'skills').flatMap((s) => s.groups).flatMap((g) => g.tags).filter((t, i, a) => a.findIndex((u) => u.toLowerCase() === t.toLowerCase()) === i).slice(0, 4)
   const edu = v.sections.find((s) => s.type === 'education')?.entries[0]
-  const title = v.basics.title || jobs[0]?.title
+  // The headline may be the job they want. Only claim experience in jobs they've had.
+  const goal = v.basics.title
+  const held = jobs.some((j) => j.title && goal.toLowerCase().includes(j.title.toLowerCase()))
+  const title = (held && goal) || jobs[0]?.title || goal
   if (!title || (!jobs.length && !skills.length && !edu)) return null
   const spans = jobs.map((j) => [parseDate(j.start), parseDate(j.end)] as const).filter((x) => x[0] && x[1])
   // Count months actually worked, so gaps and overlaps don't inflate the total.
@@ -77,7 +87,7 @@ export function draftSummary(r: Resume): string | null {
   const years = Math.floor(months.size / 12)
   const join = (a: string[]) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a.at(-1))
   const orgs = [...new Set(jobs.map((j) => j.org).filter(Boolean))].slice(0, 2)
-  let out = cap(title)
+  let out = jobs.length ? cap(title) : `Looking for ${/^[aeiou]/i.test(title) ? 'an' : 'a'} ${title} role`
   if (years >= 1) out += ` with ${years} year${years > 1 ? 's' : ''} of experience`
   if (orgs.length) out += `${years >= 1 ? '' : ' with experience'} at ${join(orgs)}`
   else if (edu?.title) out += ` with a background in ${edu.title}`
@@ -100,12 +110,12 @@ export function review(r: Resume, pages = 1): Review {
 
   // ---------- ATS reading
   const tpl = templateOf(r.design.template)
-  if (!tpl.ats) add({
+  if (!tpl.ats && !tpl.form) add({
     id: 'layout', area: 'ats', cost: 25, at: 'design', title: 'This template puts things side by side',
     detail: 'Some hiring software reads straight across the page and mixes columns together. A one-column template is the safe choice for online applications.',
     fixLabel: 'Switch to one column', fix: (x) => ({ ...x, design: { ...x.design, template: 'modern' } }),
   })
-  if (b.photo && b.showPhoto) add({
+  if (b.photo && b.showPhoto && !tpl.form) add({
     id: 'photo', area: 'ats', cost: 12, at: 'basics', title: 'Photo is showing',
     detail: 'Software can’t read a photo, and employers in the US, UK and Canada usually ask for none. Keep it if it’s normal where you’re applying.',
     fixLabel: 'Hide photo', fix: (x) => ({ ...x, basics: { ...x.basics, showPhoto: false } }),
@@ -199,10 +209,17 @@ export function review(r: Resume, pages = 1): Review {
   if (skillTags.length < 5) add({ id: 'skills', area: 'complete', cost: skillTags.length ? 8 : 15, at: r.sections.find((s) => s.type === 'skills')?.id ?? 'basics', title: skillTags.length ? `Only ${skillTags.length} skill${skillTags.length > 1 ? 's' : ''} listed` : 'Add your skills', detail: 'List 6 to 15 that match the jobs you want. Software searches for these words.' })
   const personal = allText.find((t) => /\b(?:date of birth|d\.o\.b|marital status|religion|father'?s name|mother'?s name|national id|nid no|passport no|social security)\b/i.test(t))
   if (personal) add({ id: 'personal', area: 'complete', cost: 8, at: bullets.find((x) => x.t === personal)?.s.id ?? 'basics', title: 'Private details are included', quote: personal.slice(0, 80), detail: 'Things like birth date, religion or ID numbers aren’t needed and can lead to bias or identity theft. Remove them unless the employer asks.' })
-  if (pages > 2) add({
+  if (pages > 2 && !tpl.academic && !tpl.form) add({
     id: 'length', area: 'impact', cost: 12, at: 'design', title: `Your resume is ${pages} pages`, detail: 'One or two is expected for most jobs. Tighter spacing helps a little; trimming old jobs helps more.',
     ...(r.design.size > 9.5 || r.design.spacing > 0.85 ? { fixLabel: 'Tighten the layout', fix: (x: Resume) => ({ ...x, design: { ...x.design, size: Math.min(x.design.size, 9.5), spacing: Math.min(x.design.spacing, 0.8), margin: Math.min(x.design.margin, 40) } }) } : {}),
   })
+
+  const BLANK = /\[[^\]]{2,40}\]/g
+  const blanks = [...new Set([...v.sections.map((s) => s.text), ...bullets.map((x) => x.t)].flatMap((t) => t.match(BLANK) ?? []))]
+  if (blanks.length) {
+    const x = bullets.find((y) => y.t.match(BLANK))
+    add({ id: 'blanks', area: 'complete', cost: 35, at: x?.s.id ?? v.sections.find((s) => s.text.match(BLANK))?.id ?? 'basics', entry: x?.e.id, title: 'Fill in the blanks before you send this', quote: blanks.slice(0, 6).join(' '), detail: 'Replace each bracket with your own detail, or delete the line.' })
+  }
 
   // ---------- Impact
   const isNow = (e: Entry) => !!parseDate(e.end)?.now
@@ -253,6 +270,8 @@ export function review(r: Resume, pages = 1): Review {
   }
   const rawProse = r.sections.filter((s) => !s.hidden).flatMap((s) => [...s.text.split('\n'), ...s.entries.flatMap((e) => e.bullets)]).filter((t) => t.trim())
   if (rawProse.some((t) => fixSpacing(t) !== t.trim())) add({ id: 'spacing', area: 'writing', cost: 6, at: where((t) => fixSpacing(t) !== t), title: 'Extra or missing spaces', detail: 'For example two spaces in a row, or a space before a comma.', fixLabel: 'Tidy spacing', fix: (x) => mapProse(x, (t) => t.split('\n').map(fixSpacing).join('\n')) })
+  const gram = [...v.sections.map((s) => s.text), ...bullets.map((x) => x.t)].find((t) => fixGrammar(t) !== t)
+  if (gram) add({ id: 'grammar', area: 'writing', cost: 12, at: where((t) => fixGrammar(t) !== t), title: 'Small grammar slips', quote: gram, after: fixGrammar(gram), detail: 'For example a repeated word, or “a” where it should be “an”.', fixLabel: 'Correct grammar', fix: (x) => mapProse(x, fixGrammar) })
   const lower = bullets.filter((x) => /^\p{Ll}/u.test(x.t) && !/^(?:i[A-Z]|e[A-Z]|[a-z]+[.\d/])/.test(x.t))
   if (lower.length) add({ id: 'caps', area: 'writing', cost: 8, at: lower[0].s.id, entry: lower[0].e.id, title: `${lower.length} bullet point${lower.length > 1 ? 's start' : ' starts'} with a small letter`, quote: lower[0].t, after: cap(lower[0].t), detail: 'Start each one with a capital.', fixLabel: 'Capitalise', fix: (x) => { const ids = new Set(lower.map((l) => l.t)); return { ...x, sections: x.sections.map((s) => ({ ...s, entries: s.entries.map((e) => ({ ...e, bullets: e.bullets.map((t) => (ids.has(t.replace(/\s+/g, ' ').trim()) ? cap(t.trim()) : t)) })) })) } } })
   const stops = bullets.filter((x) => /[^.]\.$/.test(x.t) && !/\b(?:etc|Inc|Ltd|Co|Jr|Sr)\.$/.test(x.t))
@@ -275,6 +294,8 @@ export function review(r: Resume, pages = 1): Review {
   if (!prose.some((t) => t.trim())) { areas.writing = 0; areas.impact = 0 }
   let score = 0
   for (const k of Object.keys(areas) as Area[]) { areas[k] = Math.max(0, areas[k]); score += areas[k] * AREAS[k].weight }
+  // However good the rest is, unfilled blanks mean it can't go out.
+  if (blanks.length) score = Math.min(score, 70)
   issues.sort((x, y) => y.cost * AREAS[y.area].weight - x.cost * AREAS[x.area].weight)
   return { score: Math.round(score), areas, issues }
 }

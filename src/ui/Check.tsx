@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { Resume } from '../model'
 import { AREAS, fixAll, type Area, type Review } from '../review'
+import { Spelling } from './Spelling'
 import { Reword } from './Reword'
 import { level } from './Editor'
 import type { Update } from './store'
@@ -45,6 +46,7 @@ export function Check({ resume, update, result, pages, show, toast }: { resume: 
           </div>
         ))}
       </dl>
+      <Spelling resume={resume} update={update} />
       <ul className="issues">
         {issues.map((i) => (
           <li key={i.id}>
