@@ -3,7 +3,7 @@ import { line, finish, ReadError, type Line, type Source } from './lines'
 import { missingWords, parseResume } from './parse'
 import { fromJson } from './json'
 
-export interface Imported { resume: Resume; notes: string[] }
+export interface Imported { resume: Resume; notes: string[]; /** a backup of several resumes */ all?: Resume[] }
 
 export const ACCEPT = '.pdf,.docx,.odt,.rtf,.txt,.md,.html,.htm,.json,.png,.jpg,.jpeg,.webp'
 
@@ -83,6 +83,11 @@ export async function importFile(file: File, progress: (s: string) => void = () 
   if (ext === 'json') {
     let raw: unknown
     try { raw = JSON.parse(await file.text()) } catch { throw new ReadError('That JSON file is damaged and can’t be read.') }
+    const many = (raw as { resumes?: unknown } | null)?.resumes
+    if (Array.isArray(many) && many.length) {
+      const all = many.filter((x) => Array.isArray(x?.sections)).map((x) => sanitize(x))
+      if (all.length) return { resume: all[0], notes: [], all }
+    }
     return { resume: fromJson(raw, name), notes: [] }
   }
   let src: Source

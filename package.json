@@ -13,7 +13,9 @@
     "test:ui": "node tests/e2e.mjs",
     "test:site": "npm run build && node tests/production.mjs",
     "test:extras": "node tests/extras.mjs",
-    "test:all": "npm test && npm run test:import && npm run test:export && npm run test:ui && npm run test:extras",
+    "test:safety": "node tests/safety.mjs",
+    "test:a11y": "node tests/a11y.mjs",
+    "test:all": "npm test && npm run test:import && npm run test:export && npm run test:ui && npm run test:extras && npm run test:safety && npm run test:a11y",
     "release": "npm run build && node scripts/publish.mjs",
     "thumbs": "node scripts/thumbs.mjs"
   },
@@ -22,6 +24,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^5.0.0",
+    "axe-core": "^4.14.1",
     "playwright-core": "^1.66.0",
     "typescript": "^7.0.2",
     "vite": "^7.0.0",
