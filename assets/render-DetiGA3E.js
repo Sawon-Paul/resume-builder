@@ -1,0 +1,1 @@
+import{a as t}from"./index-DagCelCo.js";import{p as m}from"./fonts-BfUiOLcr.js";import{R as n}from"./Document-BS9n7N2p.js";let r=Promise.resolve();function f(e){const o=r.then(()=>m(t(n,{resume:e})).toBlob());return r=o.catch(()=>{}),o}export{f as renderPdf};
