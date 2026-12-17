@@ -45,6 +45,7 @@ export function DesignPanel({ resume, update, toast }: { resume: Resume; update:
       {range('Text size', 'size', 8.5, 13, 0.5, `${d.size} pt`)}
       {range('Spacing', 'spacing', 0.6, 1.6, 0.05, `${Math.round(d.spacing * 100)}%`)}
       {range('Margins', 'margin', 28, 72, 2, `${Math.round(d.margin * 0.3528)} mm`)}
+      <label className="check"><input type="checkbox" checked={!!d.oneLine} onChange={(e) => set({ oneLine: e.target.checked })} /><span>Title and company on one line</span></label>
       <label className="field"><span>Paper</span><select value={d.page} onChange={(e) => set({ page: e.target.value as Design['page'] })}><option value="A4">A4 (most countries)</option><option value="LETTER">US Letter (US, Canada)</option></select></label>
     </div>
   )

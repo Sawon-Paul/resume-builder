@@ -7,7 +7,7 @@ import { finish, isBulletGlyph, splitBullet, type Line, type Source } from './li
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 export { pdfjs }
 
-interface Seg { text: string; x: number; r: number; y: number; h: number; bold: boolean }
+interface Seg { text: string; x: number; r: number; y: number; h: number; bold: boolean; /** weight of the last words, when the line starts bold and ends plain */ tail?: boolean }
 interface Row extends Seg { segs: Seg[]; /** already worked out, such as a table row */ lines?: Line[] }
 
 /** Merge raw text items on one baseline into words and runs; a wide gap starts a new segment. */
@@ -35,13 +35,14 @@ function toRows(items: Seg[]): Row[] {
         p.r = Math.max(p.r, it.r)
         p.h = Math.max(p.h, it.h)
         p.bold = weight > 2 ? p.bold : it.bold
+        p.tail = it.bold
       }
     }
     return asRow(segs)
   })
 }
 const asRow = (segs: Seg[]): Row => ({
-  ...segs[0], segs, r: Math.max(...segs.map((s) => s.r)), h: Math.max(...segs.map((s) => s.h)),
+  ...segs[0], tail: segs.at(-1)!.tail ?? segs.at(-1)!.bold, segs, r: Math.max(...segs.map((s) => s.r)), h: Math.max(...segs.map((s) => s.h)),
   text: segs.map((s) => s.text).join('\t'),
 })
 
@@ -194,15 +195,33 @@ function findGutter(rows: Row[], width: number): number | null {
 /** Put a page into reading order: full-width rows first, then each column top to bottom. */
 interface Block { side: 'full' | 'left' | 'right'; rows: Row[] }
 function columns(rows: Row[], width: number, before: number | null): { blocks: Block[]; gutter: number | null } {
+  // A long heading beside its text wraps too: "Professional / Summary". Put it back on its first line.
+  rows = rows.map((r) => ({ ...r, segs: [...r.segs] }))
+  for (let i = 0; i < rows.length; i++) {
+    const a = rows[i].segs[0]
+    if (!a || rows[i].segs.length < 2 || !a.bold) continue
+    const below: { row: Row; seg: Seg }[] = []
+    for (const row of rows.slice(i + 1, i + 7)) { const s = row.segs[0]; if (s && s.bold && Math.abs(s.x - a.x) < 2 && Math.abs(s.h - a.h) < 0.5 && s.r < rows[i].segs[1].x) below.push({ row, seg: s }); if (below.length === 2) break }
+    for (const n of [2, 1]) {
+      const text = [a.text, ...below.slice(0, n).map((b) => b.seg.text)].join(' ')
+      if (below.length < n || headingType(below[0].seg.text) && headingType(a.text) || !headingType(text)) continue
+      rows[i] = asRow([{ ...a, text }, ...rows[i].segs.slice(1)])
+      for (const b of below.slice(0, n)) b.row.segs.shift()
+      break
+    }
+  }
+  rows = rows.filter((r) => r.segs.length).map((r) => (r.lines ? r : asRow(r.segs)))
   // Headings set beside their text ("Skills | Python, Go") are not a column of their own.
   const beside = (r: Row) => r.segs.length > 1 && headingType(r.segs[0].text) !== null
   const heads = rows.filter(beside)
   // In a real sidebar the same left edge also carries ordinary lines.
   const others = heads.length ? rows.slice(rows.indexOf(heads[0])).filter((r) => !beside(r) && Math.abs(r.x - heads[0].x) < 4).length : 0
   if (heads.length >= 2 && others < heads.length) return { gutter: null, blocks: [{ side: 'full', rows: rows.flatMap((r) => (beside(r) ? [{ ...asRow(r.segs.slice(0, 1)), bold: true, y: r.y + 0.01 }, asRow(r.segs.slice(1))] : [r])) }] }
-  let g = findGutter(rows, width)
+  // A later page keeps the columns of the one before it while everything fits them.
+  const fits = before !== null && rows.every((r) => r.segs.every((s) => s.r < before + 1 || s.x > before - 1))
+  let g = fits && rows.some((r) => r.segs.some((s) => s.x > before! - 1 && s.x < before! + 12)) ? before : findGutter(rows, width)
   // On later pages one column is often empty: keep the previous page's columns if everything still fits them.
-  if (g === null && before !== null && rows.every((r) => r.segs.every((s) => s.r < before + 1 || s.x > before - 1))) g = before
+  if (g === null && fits) g = before
   if (g === null) return { gutter: null, blocks: [{ side: 'full', rows }] }
   const out: Block[] = []
   let full: Row[] = [], left: Row[] = [], right: Row[] = []
@@ -226,26 +245,28 @@ function unwrap(rows: Row[]): Line[] {
   if (!rows.length) return []
   const colR = Math.max(...rows.map((r) => r.r)), colX = Math.min(...rows.map((r) => r.x))
   const width = colR - colX
-  const out: (Line & { x: number; tx: number; r: number; y: number; lead: number; rows: number; done?: boolean })[] = []
+  const out: (Line & { tail: boolean; x: number; tx: number; r: number; y: number; lead: number; rows: number; done?: boolean })[] = []
   for (const row of rows) {
-    if (row.lines) { out.push(...row.lines.map((l) => ({ ...l, x: row.x, tx: row.x, r: 0, y: row.y, lead: 0, rows: 9, done: true }))); continue }
+    if (row.lines) { out.push(...row.lines.map((l) => ({ ...l, tail: l.bold, x: row.x, tx: row.x, r: 0, y: row.y, lead: 0, rows: 9, done: true }))); continue }
     const b = splitBullet(row.text)
     // Where the words start, after the bullet glyph.
     const tx = b.bullet ? row.x + row.h * 0.9 : row.x
     const p = out.at(-1)
     const gap = p ? p.y - row.y : 0
-    const sameStyle = p && Math.abs(p.size - row.h) < 0.7 && (p.bold === row.bold || p.bullet)
+    const sameStyle = p && Math.abs(p.size - row.h) < 0.7 && (p.tail === row.bold || p.bullet)
     const tight = p && gap > 0 && gap < row.h * 2 && (p.rows < 2 || gap < p.lead * 1.25)
     const reached = p && p.r > colR - Math.max(width * 0.16, row.text.split(/\s/)[0].length * row.h * 0.55)
+    // A bold line is usually a title of its own, unless its next word truly had no room.
+    const full = p && p.r + row.text.split(/\s/)[0].length * row.h * 0.5 > colR
     if (p && !p.done && sameStyle && tight && !b.bullet && !row.text.includes('\t') && !/^[^:,.]{2,32}: /.test(row.text) && (
       (p.bullet && row.x > p.x + 2.5) ||
-      (!p.bullet && reached && !p.text.includes('\t') && p.text.length > 45 && !p.bold && Math.abs(row.x - p.tx) < 3)
+      (!p.bullet && reached && !p.text.includes('\t') && p.text.length > 45 && (!p.tail || full) && Math.abs(row.x - p.tx) < 3)
     )) {
       p.text += (/\w-$/.test(p.text) && /^[a-z]/.test(row.text) ? '' : ' ') + row.text
-      p.r = row.r; p.y = row.y; p.lead = gap; p.rows++
+      p.r = row.r; p.y = row.y; p.tail = row.tail ?? row.bold; p.lead = gap; p.rows++
       continue
     }
-    out.push({ text: row.text, bullet: b.bullet, bold: row.bold, size: row.h, heading: false, x: row.x, tx, r: row.r, y: row.y, lead: gap, rows: 1 })
+    out.push({ text: row.text, tail: row.tail ?? row.bold, bullet: b.bullet, bold: row.bold, size: row.h, heading: false, x: row.x, tx, r: row.r, y: row.y, lead: gap, rows: 1 })
   }
   return out.map(({ text, bullet, bold, size, heading }) => ({ text, bullet, bold, size, heading }))
 }

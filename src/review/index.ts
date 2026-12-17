@@ -274,10 +274,13 @@ export function review(r: Resume, pages = 1): Review {
   if (gram) add({ id: 'grammar', area: 'writing', cost: 12, at: where((t) => fixGrammar(t) !== t), title: 'Small grammar slips', quote: gram, after: fixGrammar(gram), detail: 'For example a repeated word, or “a” where it should be “an”.', fixLabel: 'Correct grammar', fix: (x) => mapProse(x, fixGrammar) })
   const lower = bullets.filter((x) => /^\p{Ll}/u.test(x.t) && !/^(?:i[A-Z]|e[A-Z]|[a-z]+[.\d/])/.test(x.t))
   if (lower.length) add({ id: 'caps', area: 'writing', cost: 8, at: lower[0].s.id, entry: lower[0].e.id, title: `${lower.length} bullet point${lower.length > 1 ? 's start' : ' starts'} with a small letter`, quote: lower[0].t, after: cap(lower[0].t), detail: 'Start each one with a capital.', fixLabel: 'Capitalise', fix: (x) => { const ids = new Set(lower.map((l) => l.t)); return { ...x, sections: x.sections.map((s) => ({ ...s, entries: s.entries.map((e) => ({ ...e, bullets: e.bullets.map((t) => (ids.has(t.replace(/\s+/g, ' ').trim()) ? cap(t.trim()) : t)) })) })) } } })
-  const stops = bullets.filter((x) => /[^.]\.$/.test(x.t) && !/\b(?:etc|Inc|Ltd|Co|Jr|Sr)\.$/.test(x.t))
-  if (stops.length && stops.length < bullets.length) {
-    const keep = stops.length > bullets.length / 2
-    add({ id: 'stops', area: 'writing', cost: 6, at: stops[0].s.id, title: 'Some bullet points end with a full stop, some don’t', detail: 'Either is fine, as long as they match.', fixLabel: keep ? 'Add to all' : 'Remove from all', fix: (x) => ({ ...x, sections: x.sections.map((s) => ({ ...s, entries: s.entries.map((e) => ({ ...e, bullets: e.bullets.map((t) => { const u = t.trim(); return !u ? t : keep ? (/[.!?:…]$/.test(u) ? u : u + '.') : /\b(?:etc|Inc|Ltd|Co|Jr|Sr)\.$/.test(u) || u.endsWith('..') ? u : u.replace(/\.$/, '') }) })) })) }) })
+  // "GPA: 5.00" is a note, not a sentence.
+  const sentence = (t: string) => t.trim().split(/\s+/).length >= 4
+  const full = bullets.filter((x) => sentence(x.t))
+  const stops = full.filter((x) => /[^.]\.$/.test(x.t) && !/\b(?:etc|Inc|Ltd|Co|Jr|Sr)\.$/.test(x.t))
+  if (stops.length && stops.length < full.length) {
+    const keep = stops.length > full.length / 2
+    add({ id: 'stops', area: 'writing', cost: 6, at: stops[0].s.id, title: 'Some bullet points end with a full stop, some don’t', detail: 'Either is fine, as long as they match.', fixLabel: keep ? 'Add to all' : 'Remove from all', fix: (x) => ({ ...x, sections: x.sections.map((s) => ({ ...s, entries: s.entries.map((e) => ({ ...e, bullets: e.bullets.map((t) => { const u = t.trim(); return !sentence(u) ? t : keep ? (/[.!?:…]$/.test(u) ? u : u + '.') : /\b(?:etc|Inc|Ltd|Co|Jr|Sr)\.$/.test(u) || u.endsWith('..') ? u : u.replace(/\.$/, '') }) })) })) }) })
   }
   const seen = new Set<string>()
   const dup = bullets.find((x) => { const k = x.t.toLowerCase(); if (seen.has(k) && k.split(' ').length > 3) return true; seen.add(k); return false })

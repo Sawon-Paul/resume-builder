@@ -51,6 +51,22 @@ const titleCase = (t: string) => t.toLowerCase().replace(/(^|[\s'’-])\p{L}/gu,
 
 interface Block { type: SectionType | 'contact' | 'header'; title: string; lines: Line[] }
 
+/** "CERTIFICATIONS AND / TRAINING": a narrow column breaks long headings over two or three lines. */
+function joinHeadings(lines: Line[]): Line[] {
+  const out: Line[] = []
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i]
+    let take = 1
+    if (!l.bullet && (l.bold || isCaps(l.text))) for (const n of [3, 2]) {
+      const run = lines.slice(i, i + n)
+      if (run.length === n && run.every((x) => !x.bullet && x.bold === l.bold && Math.abs(x.size - l.size) < 0.3) && !headingType(run[1].text) && headingType(run.map((x) => x.text).join(' '))) { take = n; break }
+    }
+    out.push(take > 1 ? { ...l, text: lines.slice(i, i + take).map((x) => x.text).join(' ') } : l)
+    i += take - 1
+  }
+  return out
+}
+
 function split(lines: Line[]): Block[] {
   const sizes = lines.flatMap((l) => Array<number>(Math.min(20, Math.ceil(l.text.length / 8))).fill(l.size)).sort((a, b) => a - b)
   const body = sizes[sizes.length >> 1] ?? 11
@@ -65,7 +81,7 @@ function split(lines: Line[]): Block[] {
   const known = named.filter((l) => l.heading || l.size > usual / 2 - 0.4 || (l.size >= body && (above(l) ? headingType(above(l)!.text) !== 'skills' : true)))
   // Plain text has no styling: then the wording alone has to do.
   const styled = known.length >= 2
-  const top = Math.max(0, ...lines.slice(0, 60).map((l) => l.size))
+  const top = Math.max(0, ...lines.map((l) => l.size))
 
   const headingAt = (l: Line, i: number): Block['type'] | null => {
     if (!short(l)) return null
@@ -105,6 +121,9 @@ function split(lines: Line[]): Block[] {
   return out
 }
 
+/** Which line of the file a piece came from. */
+const origin = new WeakMap<Line, Line>()
+
 function contacts(r: Resume, lines: Line[]): Line[] {
   const rest: Line[] = []
   const b = r.basics
@@ -126,7 +145,7 @@ function contacts(r: Resume, lines: Line[]): Line[] {
       const p = tidy(part)
       if (!p || /^(?:linkedin|github|portfolio|website|e-?mail|phone|mobile|tel|address|contact|curriculum vitae|resume|résumé|cv|\(?(?:linkedin|portfolio|personal|company|other|home|work|mobile)\)|(?:personal|contact) (?:information|details))$/i.test(p)) continue
       if (!b.location && (PLACE.test(p) || STREET.test(p) || (/\b(?:address|location|city|based in)\b/i.test(had) && p.length < 90)) && !JOB.test(p)) b.location = p
-      else rest.push({ ...l, text: p })
+      else { const x = { ...l, text: p }; origin.set(x, l); rest.push(x) }
     }
   }
   return rest
@@ -138,7 +157,7 @@ function header(r: Resume, lines: Line[], all: Line[]): Line[] {
   const biggest = (ls: Line[]) => ls.filter((l) => looksName(l.text)).sort((a, b) => b.size - a.size)[0]
   let best = biggest(rest)
   // Sidebar layouts can put the name after the first heading: look for the biggest text in the file.
-  const big = biggest(all.slice(0, 60))
+  const big = biggest(all)
   if (big && big.size >= 14 && (!best || big.size > best.size + 3)) best = big
   if (!best) return rest
   r.basics.name = best.text
@@ -151,7 +170,15 @@ function header(r: Resume, lines: Line[], all: Line[]): Line[] {
     used.add(second)
   }
   const title = rest.find((l) => !used.has(l) && l.text.length < 90 && !isProse(l.text) && !/\d{4}/.test(l.text))
-  if (title) { r.basics.title = title.text; used.add(title) }
+  if (title) {
+    // "Full-stack developer | Machine learning" is one headline.
+    const same = rest.filter((l) => !used.has(l) && origin.has(l) && origin.get(l) === origin.get(title))
+    const all = same.map((l) => l.text).join(' | ')
+    if (all.length < 110) { r.basics.title = all; same.forEach((l) => used.add(l)) } else { r.basics.title = title.text; used.add(title) }
+    // A long headline wraps. Its second line has the same size, which nothing else up here shares.
+    const next = rest[rest.indexOf(title) + same.length]
+    if (next && !used.has(next) && title.size > 11.3 && Math.abs(next.size - title.size) < 0.2 && r.basics.title.length > 30 && next.text.length < 60 && !isProse(next.text) && rest.filter((l) => Math.abs(l.size - title.size) < 0.2 && !used.has(l)).length === 1) { r.basics.title += ' ' + next.text; used.add(next) }
+  }
   return rest.filter((l) => !used.has(l))
 }
 
@@ -182,7 +209,7 @@ function fields(lines: Line[], type: SectionType): Entry {
     const m = /^([^,]+),\s*([^,]+)$/.exec(e.location)
     if (m && (work || type === 'education') && parts.length === 1 && !COUNTRY.test(e.location) && !/,\s*[A-Z]{2,3}$/.test(e.location)) { parts.push(m[1]); e.location = m[2] }
   }
-  else for (let i = 0; i < parts.length; i++) {
+  else if (type !== 'projects') for (let i = 0; i < parts.length; i++) {
     // the tail of "Acme Ltd, London, UK"
     const m = /^(.+?),\s+(\p{Lu}[\p{L}.' -]+,\s*(?:[A-Z]{2,3}|\p{Lu}[\p{L} ]{3,20}))$/u.exec(parts[i])
     if (m && !notPlace(m[2])) { parts[i] = m[1]; e.location = m[2]; break }
@@ -243,6 +270,11 @@ function entries(lines: Line[], type: SectionType): Entry[] {
       const starts = dated.flatMap((d, i) => (d ? [Math.max(0, i - k)] : []))
       starts[0] = 0
       starts.forEach((s, i) => out.push(fields(head.slice(s, starts[i + 1] ?? head.length), type)))
+    } else if (nd === 0 && head.length > 1 && type !== 'experience' && head[0].bold && head.some((l) => !l.bold)) {
+      // Bold name, plain line under it: each bold line starts a new entry.
+      const groups: Line[][] = []
+      for (const l of head) if (l.bold || !groups.length) groups.push([l]); else groups.at(-1)!.push(l)
+      out.push(...groups.map((g) => fields(g, type)))
     } else if (nd === 0 && head.length > 1 && (type === 'certifications' || type === 'awards' || type === 'references')) {
       head.forEach((l) => out.push(fields([l], type)))
     } else if (nd === 0 && head.length > 2 && type === 'education') {
@@ -251,7 +283,9 @@ function entries(lines: Line[], type: SectionType): Entry[] {
     head = []
   }
   for (const l of lines) {
-    if (l.bullet || (isProse(l.text) && !findDates(l.text)) || DETAIL_LABEL.test(l.text)) {
+    // A long bold line without a full stop is a long title.
+    const title = (l.bold || / \| |\t/.test(l.text)) && l.text.length < 200 && !/[.;]$/.test(l.text)
+    if (l.bullet || (isProse(l.text) && !title && !findDates(l.text)) || DETAIL_LABEL.test(l.text)) {
       commit()
       if (!out.length) out.push(newEntry())
       out.at(-1)!.bullets.push(l.text)
@@ -280,8 +314,11 @@ export function splitTags(t: string): string[] {
 
 function tags(lines: Line[]): Section['groups'] {
   const groups: Section['groups'] = []
-  let open = newGroup()
+  let open = newGroup(), hanging = false
   for (const l of lines) {
+    // A line that ended with a comma carries on here.
+    const on = hanging && !l.bullet
+    hanging = /,$/.test(l.text)
     const m = /^([^:：,]{2,40})[:：]\s*(.*)$/.exec(l.text)
     if (m) {
       const g = newGroup(m[1].trim(), splitTags(m[2]))
@@ -290,6 +327,7 @@ function tags(lines: Line[]): Section['groups'] {
       continue
     }
     const list = splitTags(l.text)
+    if (on && groups.length) { groups.at(-1)!.tags.push(...list); continue }
     // A bold line on its own names the group below it.
     if (l.bold && !l.bullet && list.length === 1 && lines.some((x) => !x.bold)) { open = newGroup(l.text); groups.push(open); continue }
     if (!groups.includes(open)) {
@@ -306,7 +344,7 @@ function tags(lines: Line[]): Section['groups'] {
 export function parseResume(src: Source, name = 'Imported resume'): Resume {
   const r = blankResume(name)
   r.sections = []
-  const blocks = split(src.lines)
+  const blocks = split(joinHeadings(src.lines))
   const loose: Line[] = []
   for (const b of blocks) if (b.type === 'header') loose.push(...header(r, b.lines, src.lines))
   for (const b of blocks) if (b.type === 'contact') loose.push(...contacts(r, b.lines))
