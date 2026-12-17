@@ -54,6 +54,8 @@ export interface Design {
   size: number
   /** multiplier on vertical gaps */
   spacing: number
+  /** title and company on one line */
+  oneLine?: boolean
   /** page margin in points */
   margin: number
   page: 'A4' | 'LETTER'
@@ -156,7 +158,7 @@ export function sanitize(raw: any): Resume {
       template: s(d.template) || DEFAULT_DESIGN.template,
       accent: /^#[0-9a-f]{6}$/i.test(s(d.accent)) ? d.accent : DEFAULT_DESIGN.accent,
       font: s(d.font) || DEFAULT_DESIGN.font,
-      size: num(d.size, 8, 13, 10), spacing: num(d.spacing, 0.6, 1.6, 1), margin: num(d.margin, 24, 80, 44),
+      size: num(d.size, 8, 13, 10), spacing: num(d.spacing, 0.6, 1.6, 1), margin: num(d.margin, 24, 80, 44), ...(d.oneLine === true ? { oneLine: true } : {}),
       page: d.page === 'LETTER' ? 'LETTER' : 'A4',
     },
     letter: { role: s(raw?.letter?.role), company: s(raw?.letter?.company), text: s(raw?.letter?.text) },

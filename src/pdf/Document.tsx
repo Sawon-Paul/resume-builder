@@ -48,9 +48,9 @@ function Standard({ resume }: { resume: Resume }) {
   const centered = t.header === 'center'
   const nameColor = onBand ?? (centered ? INK : d.accent)
   const line = (
-    <Text style={{ fontSize: S * 0.95, color: onBand ?? SOFT, marginTop: G * 0.4, textAlign: centered ? 'center' : rtl ? 'right' : 'left' }}>
-      {contact.map((c, i) => <Text key={i}>{i ? '  |  ' : ''}{item(c, onBand ?? SOFT)}</Text>)}
-    </Text>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: G * 0.4, justifyContent: centered ? 'center' : rtl ? 'flex-end' : 'flex-start' }}>
+      {contact.map((c, i) => <Text key={i} style={{ fontSize: S * 0.95, color: onBand ?? SOFT }}>{item(c, onBand ?? SOFT)}{i < contact.length - 1 ? '  |  ' : ''}</Text>)}
+    </View>
   )
   const name = (
     <>
@@ -98,20 +98,23 @@ function Standard({ resume }: { resume: Resume }) {
     </View>
   )
 
-  const entry = (e: Entry, i: number, side: boolean, plain = false) => {
+  const entry = (e: Entry, i: number, side: boolean, plain = false, lead: ReactNode = null) => {
     const dates = dateRange(e)
     const sub = [e.org, e.location].filter(Boolean).join(', ')
     const top = e.title || sub
+    // "Title | Company" on one line saves space. Not in narrow columns when it would wrap.
+    const room = ((d.page === 'A4' ? 595 : 612) - d.margin * 2) * (sided ? 0.62 : t.heading === 'gutter' ? 0.8 : 1) - (dates ? S * 10 : 0)
+    const joined = !!d.oneLine && !side && !!e.title && !!sub && (sided || t.heading === 'gutter' ? (e.title.length + sub.length) * S * 0.54 < room : true)
     const narrow = side || t.heading === 'gutter'
     const head = (
       <>
         {top ? (
           <View style={{ flexDirection: side ? 'column' : row, justifyContent: 'space-between', gap: side ? 0 : S }}>
-            <Text style={{ flex: side ? undefined : 1, fontWeight: plain ? 400 : 700, ...way }}>{top}</Text>
+            <Text style={{ flex: side ? undefined : 1, fontWeight: plain ? 400 : 700, ...way }}>{top}{joined ? <Text style={{ fontWeight: 400 }}>{` | ${sub}`}</Text> : null}</Text>
             {dates && !side ? <Text style={{ color: SOFT }}>{dates}</Text> : null}
           </View>
         ) : null}
-        {e.title && sub ? <Text style={{ color: narrow ? SOFT : INK, fontStyle: 'italic', ...way }}>{sub}</Text> : null}
+        {e.title && sub && !joined ? <Text style={{ color: narrow ? SOFT : INK, fontStyle: 'italic', ...way }}>{sub}</Text> : null}
         {dates && (side || !top) ? <Text style={{ color: SOFT, ...way }}>{dates}</Text> : null}
         {e.url ? <Link src={fullUrl(e.url)} style={{ color: d.accent, textDecoration: 'none' }}>{prettyUrl(e.url)}</Link> : null}
       </>
@@ -119,17 +122,19 @@ function Standard({ resume }: { resume: Resume }) {
     return (
       <View key={e.id} style={{ marginTop: i ? G * 0.75 : 0 }}>
         {/* keep the heading of a job together with its first line */}
-        <View wrap={false}>{head}{e.bullets[0] ? bullet(e.bullets[0], 0) : null}</View>
+        <View wrap={false}>{lead}{head}{e.bullets[0] ? bullet(e.bullets[0], 0) : null}</View>
         {e.bullets.slice(1).map((x, k) => bullet(x, k + 1))}
       </View>
     )
   }
 
-  const body = (s: Section, side = false): ReactNode => {
-    if (s.kind === 'text') return s.text.split(/\n+/).map((p, i) => <Text key={i} style={{ marginTop: i ? G * 0.4 : 0, ...way }}>{p}</Text>)
-    if (s.kind === 'entries') return s.entries.map((e, i) => entry(e, i, side, !!t.academic && s.type === 'publications'))
+  // A section's heading travels with its first lines, so it is never left alone at the foot of a page.
+  const body = (s: Section, side = false, lead: ReactNode = null): ReactNode => {
+    if (s.kind === 'text') return s.text.split(/\n+/).map((p, i) => { const x = <Text key={i} style={{ marginTop: i ? G * 0.4 : 0, ...way }}>{p}</Text>; return i || !lead ? x : <View key={i} wrap={p.length > 900}>{lead}{x}</View> })
+    if (s.kind === 'entries') return s.entries.map((e, i) => entry(e, i, side, !!t.academic && s.type === 'publications', i ? null : lead))
     return s.groups.map((g, i) => (
-      <View key={g.id} style={{ marginTop: i ? G * (side ? 0.5 : 0.2) : 0 }}>
+      <View key={g.id} wrap={g.tags.length > 25} style={{ marginTop: i ? G * (side ? 0.5 : 0.2) : 0 }}>
+        {i ? null : lead}
         {side && g.name ? <Text style={{ fontWeight: 700 }}>{g.name}</Text> : null}
         {side
           ? g.tags.map((x, k) => <Text key={k} style={{ marginTop: k ? G * 0.12 : 0 }}>{x}</Text>)
@@ -146,7 +151,7 @@ function Standard({ resume }: { resume: Resume }) {
           <View style={{ flex: 1 }}>{body(s)}</View>
         </View>
       )
-      : <View key={s.id} style={{ marginTop: side && i === 0 ? 0 : G * 1.25 }}>{heading(s, side)}{body(s, side)}</View>
+      : <View key={s.id} style={{ marginTop: side && i === 0 ? 0 : G * 1.25 }}>{body(s, side, heading(s, side))}</View>
 
   const main = r.sections.filter((s) => !sided || !SIDE.has(s.type))
   const aside = r.sections.filter((s) => sided && SIDE.has(s.type))
@@ -157,7 +162,7 @@ function Standard({ resume }: { resume: Resume }) {
 
   return (
     <Document title={[b.name, 'Resume'].filter(Boolean).join(' – ')} author={b.name} subject={b.title}>
-      <Page size={d.page} style={{ fontFamily: family as unknown as string, fontSize: S, lineHeight: 1.38, color: INK, padding: d.margin }}>
+      <Page size={d.page} style={{ fontFamily: family as unknown as string, fontSize: S, lineHeight: d.spacing < 0.8 ? 1.38 - (0.8 - d.spacing) * 0.5 : 1.38, color: INK, padding: d.margin }}>
         {sided ? (
           <>
             {tinted ? <View fixed style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: `${SIDE_W}%`, backgroundColor: '#eef1f3' }} /> : null}

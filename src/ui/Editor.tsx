@@ -9,6 +9,8 @@ import { Check } from './Check'
 import { Job } from './Job'
 import { Icon } from './Icon'
 import { Preview } from './Preview'
+import { fitOnePage } from '../pdf/fit'
+import { templateOf } from '../pdf/templates'
 import { useResume } from './store'
 
 const TABS = [['content', 'Content'], ['design', 'Design'], ['check', 'Check'], ['job', 'Job and letter']] as const
@@ -58,6 +60,14 @@ export function Editor({ opened }: { opened: Opened }) {
     setTarget({ at, entry, n: Date.now() })
   }
 
+  const fit = async () => {
+    try {
+      const design = await fitOnePage(resume)
+      if (design) update((r) => ({ ...r, design }))
+      setToast(design ? 'Now on one page. Use undo at the top to go back.' : 'There’s too much text for one page. Trim a few lines first.')
+    } catch (e) { console.error(e); setToast('That didn’t work. Please try again.') }
+  }
+
   return (
     <div className={'editor' + (showPreview ? ' previewing' : '')}>
       <header className="bar">
@@ -91,7 +101,7 @@ export function Editor({ opened }: { opened: Opened }) {
         </div>
       </div>
 
-      <Preview resume={resume} onPages={setPages} />
+      <Preview resume={resume} onPages={setPages} onFit={templateOf(resume.design.template).form || templateOf(resume.design.template).academic ? undefined : fit} />
 
       <button className="btn primary flip" onClick={() => setShowPreview(!showPreview)}>{showPreview ? 'Back to editing' : 'See my resume'}</button>
       {toast ? <div className="toast" role="status"><span>{toast}</span><button className="icon" aria-label="Dismiss" onClick={() => setToast('')}><Icon n="x" /></button></div> : null}
